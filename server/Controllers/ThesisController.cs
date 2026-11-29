@@ -233,12 +233,11 @@ namespace server.Controllers
             }
         }
 
-        // Metadata-only ingestion: approve/reindex from the desktop panel (or
-        // any Admin/ProgramHead tool). The server resolves authors/year/abstract
-        // itself and synchronously upserts ONE metadata vector — no full text,
-        // no staging, no background job.
+        // Metadata-only ingestion: approval/reindex is Admin-only. The server
+        // resolves authors/year/abstract itself and synchronously upserts ONE
+        // metadata vector — no full text, no staging, no background job.
         [HttpPost("ingest")]
-        [Authorize(Roles = "Admin,ProgramHead")]
+        [Authorize(Roles = "Admin")]
         public async Task<IActionResult> IngestThesis([FromBody] IngestThesisDto dto)
         {
             var result = await _service.IngestAsync(dto);
@@ -278,12 +277,19 @@ namespace server.Controllers
             }
         }
         [HttpPatch("update/status/{id}")]
-        // Moderation (approve / request revision / reject / reindex): Admin +
-        // ProgramHead only. Faculty lost this with the desktop moderation
-        // removal — the server must enforce it, not just the UI.
+        // Moderation (request revision / reject): Admin + ProgramHead.
+        // Approval and indexing stay Admin-only — the server enforces it, not
+        // just the desktop UI.
         [Authorize(Roles = "Admin,ProgramHead")]
         public async Task<IActionResult> UpdateThesisStatus([FromBody] UpdateThesisStatusDto dto, Guid id)
         {
+            if (!User.IsInRole("Admin") &&
+                (string.Equals(dto.Status, "Approved", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(dto.Status, "Indexed", StringComparison.OrdinalIgnoreCase)))
+            {
+                return Forbid();
+            }
+
             var result = await _service.UpdateStatusAsync(id, dto);
 
             if (result is false) return StatusCode(500, "An error occurred while updating.");

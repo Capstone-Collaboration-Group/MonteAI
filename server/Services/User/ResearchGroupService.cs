@@ -66,16 +66,18 @@ namespace server.Services.User
 
         public async Task<ResearchGroupResponseDto?> CreateAsync(CreateResearchGroupDto dto)
         {
-            if (Role is not ("Admin" or "Student"))
+            if (Role is not ("Admin" or "ProgramHead" or "Student"))
                 throw new UnauthorizedAccessException();
 
-            // Students always lead the group they create; only Admin may appoint a leader.
+            // Students always lead the group they create; Admin and Program Head appoint a leader.
             var leaderId = Role == "Student" ? UserId : dto.LeaderId;
             if (string.IsNullOrWhiteSpace(leaderId))
                 throw new InvalidOperationException("A leader student is required.");
 
             var leader = await db.Students.FindAsync(leaderId)
                 ?? throw new KeyNotFoundException("Leader student was not found.");
+            if (Role == "ProgramHead" && !await IsProgramHeadStudentAsync(leader))
+                throw new UnauthorizedAccessException();
             if (leader.GroupId.HasValue)
                 throw new InvalidOperationException("A student may belong to only one research group.");
 
@@ -125,9 +127,11 @@ namespace server.Services.User
                 if (group.Students.Any(student => student.Id != group.LeaderId))
                     throw new InvalidOperationException("Remove all research members before deleting the group.");
             }
-            else if (Role != "Admin")
+            else
             {
-                throw new UnauthorizedAccessException();
+                // Admin may delete any group; Program Head only groups within
+                // their handled program/institute.
+                await EnsureCanManageAsync(group);
             }
 
             var leaderId = group.LeaderId;
@@ -373,6 +377,14 @@ namespace server.Services.User
             return head is not null && group.Students.Any(s =>
                 s.Program == head.ProgramHandled &&
                 s.Institute == head.Institute);
+        }
+
+        private async Task<bool> IsProgramHeadStudentAsync(Student student)
+        {
+            var head = await db.ProgramHeads.FindAsync(UserId);
+            return head is not null &&
+                student.Program == head.ProgramHandled &&
+                student.Institute == head.Institute;
         }
     }
 }

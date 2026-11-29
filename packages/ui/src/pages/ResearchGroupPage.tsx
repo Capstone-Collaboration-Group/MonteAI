@@ -82,10 +82,11 @@ export function ResearchGroupPage({
     membersGroup?.id,
   );
 
-  const canCreate = role === "Admin" || role === "Student";
+  const canCreate =
+    role === "Admin" || role === "ProgramHead" || role === "Student";
   const canEdit =
     role === "Admin" || role === "ProgramHead" || role === "Student";
-  const canDelete = role === "Admin";
+  const canDelete = role === "Admin" || role === "ProgramHead";
   const canManageMembers =
     role === "Admin" || role === "ProgramHead" || role === "Student";
 
@@ -128,7 +129,7 @@ export function ResearchGroupPage({
         else toast.error("Couldn't update the research group");
       } else {
         const dto =
-          role === "Admin"
+          role === "Admin" || role === "ProgramHead"
             ? values
             : {
                 groupName: values.groupName,
@@ -228,7 +229,7 @@ export function ResearchGroupPage({
           mode={formMode}
           role={role}
           group={editing}
-          students={role === "Admin" ? students : []}
+          students={role === "Admin" || role === "ProgramHead" ? students : []}
           faculties={
             role === "Admin" || role === "ProgramHead" ? faculties : []
           }
