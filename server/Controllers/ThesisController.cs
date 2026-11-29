@@ -46,16 +46,13 @@ namespace server.Controllers
                 !string.Equals(mode, "semantic", StringComparison.OrdinalIgnoreCase))
                 return BadRequest(new { Message = "Search mode must be 'exact' or 'semantic'." });
 
-            var studentId = User.IsInRole("Student")
-                ? User.FindFirstValue(ClaimTypes.NameIdentifier)
-                : null;
-            if (User.IsInRole("Student") && string.IsNullOrEmpty(studentId))
-                return Unauthorized();
+            var caller = ThesisCaller.FromClaims(User);
+            if (caller is null) return Unauthorized();
 
             var results = await _service.SearchAsync(
                 query.Trim(),
                 string.Equals(mode, "semantic", StringComparison.OrdinalIgnoreCase),
-                studentId,
+                caller,
                 cancellationToken);
 
             // Query & Activity Monitoring — feeds "most searched topics" and
@@ -115,13 +112,10 @@ namespace server.Controllers
         [HttpGet]
         public async Task<IActionResult> GetFirst20Thesis([FromQuery] string? program)
         {
-            var studentId = User.IsInRole("Student")
-                ? User.FindFirstValue(ClaimTypes.NameIdentifier)
-                : null;
-            if (User.IsInRole("Student") && string.IsNullOrEmpty(studentId))
-                return Unauthorized();
+            var caller = ThesisCaller.FromClaims(User);
+            if (caller is null) return Unauthorized();
 
-            var result = await _service.GetFirst20ThesisAsync(program, studentId);
+            var result = await _service.GetFirst20ThesisAsync(program, caller);
 
             return Ok(result);
         }
@@ -143,7 +137,12 @@ namespace server.Controllers
         [HttpGet("{id}")]
         public async Task<IActionResult> GetThesisById(Guid id)
         {
-            var result = await _service.GetByIdAsync(id);
+            var caller = ThesisCaller.FromClaims(User);
+            if (caller is null) return Unauthorized();
+
+            // Hidden theses (faculty submissions the caller can't see) resolve
+            // to null → 404, exactly like a missing id.
+            var result = await _service.GetByIdAsync(id, caller);
             if (result == null) return NotFound();
 
             // Most-accessed-thesis analytics (viewer opens + chat source clicks).
@@ -310,6 +309,10 @@ namespace server.Controllers
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> GetDownloadUrl(Guid id)
         {
+            var caller = ThesisCaller.FromClaims(User);
+            if (caller is null) return Unauthorized();
+            if (!await _service.CanViewAsync(id, caller)) return NotFound();
+
             try
             {
                 var url = await _service.GetDownloadUrlAsync(id);
@@ -330,6 +333,10 @@ namespace server.Controllers
         [HttpGet("{thesisId}/versions")]
         public async Task<IActionResult> GetThesisVersions(Guid thesisId)
         {
+            var caller = ThesisCaller.FromClaims(User);
+            if (caller is null) return Unauthorized();
+            if (!await _service.CanViewAsync(thesisId, caller)) return NotFound();
+
             try
             {
                 var result = await _service.GetByVersionsAsync(thesisId);
@@ -350,6 +357,11 @@ namespace server.Controllers
         {
             var result = await _service.GetByVersionIdAsync(versionId);
             if (result == null) return NotFound();
+
+            var caller = ThesisCaller.FromClaims(User);
+            if (caller is null) return Unauthorized();
+            if (!await _service.CanViewAsync(result.ThesisId, caller)) return NotFound();
+
             return Ok(result);
         }
 
@@ -358,6 +370,10 @@ namespace server.Controllers
         {
             var version = await _service.GetByVersionIdAsync(versionId);
             if (version == null) return NotFound();
+
+            var caller = ThesisCaller.FromClaims(User);
+            if (caller is null) return Unauthorized();
+            if (!await _service.CanViewAsync(version.ThesisId, caller)) return NotFound();
 
             var url = _blobService.GenerateSasUrl(version.FilePath, 15);
             Console.WriteLine(url);
@@ -369,6 +385,10 @@ namespace server.Controllers
         [HttpGet("{thesisId}/versions/latest")]
         public async Task<IActionResult> GetLatestThesisVersion(Guid thesisId)
         {
+            var caller = ThesisCaller.FromClaims(User);
+            if (caller is null) return Unauthorized();
+            if (!await _service.CanViewAsync(thesisId, caller)) return NotFound();
+
             var result = await _service.GetLatestThesisIdAsync(thesisId);
             if (result == null) return NotFound();
             return Ok(result);

@@ -85,6 +85,13 @@ namespace server.Models.DTOs.Thesis
         // (null for student submissions and legacy rows).
         public string? PublicationYear { get; set; }
 
+        // Who submitted this: "Student" | "Faculty" | "Admin". Resolved at read
+        // time from UploadedById against the role tables (no schema change) —
+        // powers the registry's submitter badge and lets the UI distinguish
+        // faculty submissions from admin archival uploads. Null on write
+        // responses that skip resolution.
+        public string? SubmitterRole { get; set; }
+
     }
 
     // ── Metadata-only ingestion (POST /thesis/ingest) ────────────────────────

@@ -208,7 +208,7 @@ namespace server.Services.Analytics
             var idList = ids.ToList();
             if (idList.Count == 0) return [];
 
-            var theses = await _thesisRepo.GetThesesByIdsAsync(idList, studentId: null, ct);
+            var theses = await _thesisRepo.GetThesesByIdsAsync(idList, caller: null, ct);
             return theses.ToDictionary(t => t.Id, t => t.Title);
         }
     }
