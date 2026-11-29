@@ -57,8 +57,14 @@ export function ThesisCatalogPage({
     const active = theses.filter((t) => t.status === "pending" || t.status === "revision").length;
     // "indexed" counts as archived: admin uploads land Indexed immediately
     // (no review step), so leaving it out would hide them from both buckets.
+    // "scheduled" joins them — it's a post-approval state, grouped the same
+    // way the Dashboard groups approved + scheduled.
     const archived = theses.filter(
-      (t) => t.status === "approved" || t.status === "rejected" || t.status === "indexed",
+      (t) =>
+        t.status === "approved" ||
+        t.status === "scheduled" ||
+        t.status === "rejected" ||
+        t.status === "indexed",
     ).length;
     return { active, archived };
   }, [theses]);

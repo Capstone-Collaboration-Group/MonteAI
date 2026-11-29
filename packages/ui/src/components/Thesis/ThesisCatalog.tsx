@@ -45,7 +45,10 @@ interface ThesisCatalogProps {
   onProgramChange?: (program: ThesisProgram | null) => void;
   // onFilterClick?: () => void;
 }
-const STATUS_OPTIONS: StatusFilter[] = ["None", "pending", "approved", "rejected", "revision", "indexed"];
+// "scheduled" belongs in the dropdown: ThesisStatus, StatusBadge and
+// ACTIONS_BY_STATUS all already handle it — only the options list was missing
+// it, which made Scheduled rows unfilterable.
+const STATUS_OPTIONS: StatusFilter[] = ["None", "pending", "approved", "scheduled", "rejected", "revision", "indexed"];
 const SPARSE_SEARCH_THRESHOLD = 3;
 
 export function ThesisCatalog({
