@@ -143,6 +143,7 @@ export default function Theses() {
         allowedActions={allowedActions}
         canUpload={canUpload}
         initialProgram={programFromInstitute(profile?.institute)}
+        showSubmitter
         onUploadThesis={() => {
           setUploadError(null);
           setUploadSuccess(null);

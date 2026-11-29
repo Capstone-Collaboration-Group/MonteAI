@@ -40,6 +40,13 @@ export interface ThesisResponseDto {
   /** Firestore-resolved publication year (admin archival uploads). */
   publicationYear?: string;
   institute?: string;
+  /**
+   * Who submitted this ("Student" | "Faculty" | "Admin") — resolved by the
+   * server at read time from uploadedById against the role tables (no schema
+   * change). Drives the registry's submitter badge; absent on some older
+   * fixtures, so treat undefined as "Student".
+   */
+  submitterRole?: SubmitterRole;
 }
 
 
@@ -52,6 +59,13 @@ export interface ThesisCatalogCounts {
 
 
 export type ThesisStatus = "pending" | "approved" | "scheduled" | "rejected" | "revision" | "indexed";
+
+/**
+ * Who submitted a manuscript, resolved server-side at read time. Admin
+ * archival uploads are labeled "Admin" so they're distinguishable from
+ * faculty submissions (both have no research group).
+ */
+export type SubmitterRole = "Student" | "Faculty" | "Admin";
 
 /**
  * Catalog row actions. Moderation actions (approve/reject/revision/schedule)
@@ -123,6 +137,8 @@ export interface ThesisSummary {
   submittedDate: string;
   excerpt?: string;
   institute: string;
+  /** Undefined → treat as "Student" (pre-badged fixtures). */
+  submitterRole?: SubmitterRole;
 }
 
 
@@ -136,6 +152,7 @@ export function toThesisSummary(dto: ThesisResponseDto): ThesisSummary {
     status: (dto.status?.toLowerCase() ?? "pending") as ThesisStatus,
     submittedDate: dto.submittedAt ?? dto.updatedAt,
     excerpt: dto.abstract,
+    submitterRole: dto.submitterRole,
   };
 }
 

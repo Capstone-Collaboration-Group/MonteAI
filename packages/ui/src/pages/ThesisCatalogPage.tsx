@@ -29,6 +29,8 @@ interface ThesisCatalogPageProps {
    * their first render on profile load, so this is stable before mount.
    */
   initialProgram?: ThesisProgram | null;
+  /** Admin-side registry: show the Student / Faculty / Admin submitter chip. */
+  showSubmitter?: boolean;
 }
 
 export function ThesisCatalogPage({
@@ -42,6 +44,7 @@ export function ThesisCatalogPage({
   notice = null,
   onDismissNotice,
   initialProgram = null,
+  showSubmitter = false,
   // onFilterClick, remove this comment if there will be future Filter features from the ThesisCatalog Component.
 }: ThesisCatalogPageProps) {
   // Controlled institute filter: seeded once from the profile's institute and
@@ -103,6 +106,7 @@ export function ThesisCatalogPage({
       searchTheses={(query, mode) => thesisService.searchTheses(query, mode)}
       program={program}
       onProgramChange={setProgram}
+      showSubmitter={showSubmitter}
       // onFilterClick={onFilterClick}
     />
   );

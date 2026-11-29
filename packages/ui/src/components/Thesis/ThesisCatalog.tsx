@@ -43,6 +43,8 @@ interface ThesisCatalogProps {
    */
   program?: ThesisProgram | null;
   onProgramChange?: (program: ThesisProgram | null) => void;
+  /** Admin-side registry: show the Student / Faculty / Admin submitter chip. */
+  showSubmitter?: boolean;
   // onFilterClick?: () => void;
 }
 // "scheduled" belongs in the dropdown: ThesisStatus, StatusBadge and
@@ -68,6 +70,7 @@ export function ThesisCatalog({
   searchTheses,
   program = null,
   onProgramChange,
+  showSubmitter = false,
   // onFilterClick,  
 }: ThesisCatalogProps) {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("None");
@@ -309,6 +312,7 @@ export function ThesisCatalog({
           onSelect={onViewDetails ?? onSelectThesis}
           onAction={onThesisAction}
           allowedActions={allowedActions}
+          showSubmitter={showSubmitter}
         />
       </div>
     </PageLayout>
