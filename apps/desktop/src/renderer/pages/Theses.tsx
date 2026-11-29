@@ -54,14 +54,18 @@ export default function Theses() {
   const [notice, setNotice] = useState<{ variant: "success" | "error"; message: string } | null>(null);
 
   const isAdmin = profile?.role === "Admin";
+  const isProgramHead = profile?.role === "ProgramHead";
 
-  // Full CRUD (edit/delete) is Admin-only; moderation stays as before.
-  // Reindex (re-run metadata-only ingestion) is Admin-only too and is only
-  // offered for already-approved/indexed rows (see ThesisListView).
+  // Full CRUD (edit/delete) is Admin-only. Moderation (approve / request
+  // revision / reject) is Admin + ProgramHead — Faculty lost it entirely
+  // (the server enforces the same split: PATCH update/status and
+  // POST thesis/ingest are Admin,ProgramHead). Reindex stays Admin-only.
   // Web/mobile never pass these actions, so the catalog is read-only there.
   const allowedActions: ThesisActionType[] = isAdmin
     ? ["approve", "reject", "revision", "edit", "delete", "reindex"]
-    : ["approve", "reject", "revision"];
+    : isProgramHead
+    ? ["approve", "reject", "revision"]
+    : [];
 
   // Shared by approve and reindex: both POST /thesis/ingest, where the
   // server resolves the metadata and upserts the single metadata vector

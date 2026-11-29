@@ -234,11 +234,11 @@ namespace server.Controllers
         }
 
         // Metadata-only ingestion: approve/reindex from the desktop panel (or
-        // any Admin tool). The server resolves authors/year/abstract itself
-        // and synchronously upserts ONE metadata vector — no full text, no
-        // staging, no background job.
+        // any Admin/ProgramHead tool). The server resolves authors/year/abstract
+        // itself and synchronously upserts ONE metadata vector — no full text,
+        // no staging, no background job.
         [HttpPost("ingest")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin,ProgramHead")]
         public async Task<IActionResult> IngestThesis([FromBody] IngestThesisDto dto)
         {
             var result = await _service.IngestAsync(dto);
@@ -278,7 +278,10 @@ namespace server.Controllers
             }
         }
         [HttpPatch("update/status/{id}")]
-        [Authorize(Policy = "Reviewer")]
+        // Moderation (approve / request revision / reject / reindex): Admin +
+        // ProgramHead only. Faculty lost this with the desktop moderation
+        // removal — the server must enforce it, not just the UI.
+        [Authorize(Roles = "Admin,ProgramHead")]
         public async Task<IActionResult> UpdateThesisStatus([FromBody] UpdateThesisStatusDto dto, Guid id)
         {
             var result = await _service.UpdateStatusAsync(id, dto);
