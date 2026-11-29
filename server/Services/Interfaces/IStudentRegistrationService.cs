@@ -8,6 +8,6 @@ public interface IStudentRegistrationService
 {
     Task<StudentRegistrationResult> RegisterAsync(
         RegisterUserDto dto,
-        VerifiedIdVerificationReceipt receipt,
+        VerifiedIdVerificationReceipt? receipt,
         CancellationToken cancellationToken = default);
 }

@@ -194,6 +194,23 @@ public sealed class StudentRegistrationIntegrationTests
         Assert.Empty(await db.ConsumedIdVerificationReceipts.ToListAsync());
     }
 
+    [Fact]
+    public async Task InstitutionalStudentEmail_CanRegisterWithoutIdReceipt()
+    {
+        using var factory = CreateFactory();
+        const string institutionalEmail = "verified.student@student.pnm.edu.ph";
+        factory.Firebase.Register(FirebaseToken, new FakeFirebaseUser(Uid, institutionalEmail));
+        using var client = CreateClient(factory);
+        var payload = RegistrationPayload(null);
+        payload["Email"] = institutionalEmail;
+        var response = await client.PostAsJsonAsync("/api/v1/auth/register", payload);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Empty(await db.ConsumedIdVerificationReceipts.ToListAsync());
+    }
+
     private static MfaWebFactory CreateFactory()
     {
         var factory = new MfaWebFactory();

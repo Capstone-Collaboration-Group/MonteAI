@@ -13,6 +13,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { RegistrationError, requireStudentSignupDraft, sanitizeRegistrationError } from '@monteai/api';
 import type { MfaChallengeResponse, MfaVerifyResponse, RegistrationDraft, RegisterUserRequest } from '@monteai/types';
+import { isInstitutionalStudentEmail } from '@monteai/utils';
 import { firebaseAuth } from '@/lib/firebase';
 import { anonymousMfaService } from '@/lib/mfaService';
 import { clearMfaTokens, getMfaAccessToken, storeMfaTokens } from '@/lib/mfaSession';
@@ -584,8 +585,9 @@ export function AuthSessionProvider({ children }: { children: ReactNode }) {
     try {
       const ticket = await submitPendingSignupRegistration(signup, currentSignupAccount, profile, signal,
         async (allowed, abort) => {
+          const institutional = isInstitutionalStudentEmail(allowed.email);
           if (useMock) {
-            if (allowed.idVerificationReceipt !== 'mock-id-verification-receipt') throw new RegistrationError('invalid_receipt');
+            if (!institutional && allowed.idVerificationReceipt !== 'mock-id-verification-receipt') throw new RegistrationError('invalid_receipt');
           } else { await completeProfileRegistration({ profile: allowed, signal: abort }); }
         });
       const account = currentSignupAccount();

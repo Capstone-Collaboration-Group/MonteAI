@@ -87,6 +87,11 @@ namespace server.Controllers
                 !email.EndsWith("@pnm.edu.ph", StringComparison.OrdinalIgnoreCase))
                 return BadRequest(new { Message = "Faculty must register with a @pnm.edu.ph email address." });
 
+            // Institutional addresses prove enrollment without a front-ID scan, so
+            // they register without a verification receipt; personal-email students
+            // must present a valid, unconsumed receipt.
+            var institutionalStudent = dto.Role == "Student" && StudentRegistrationIdentityNormalizer.IsInstitutionalEmail(dto.Email);
+            VerifiedIdVerificationReceipt? verifiedReceipt = null;
             if (dto.Role == "Student")
             {
                 if (!StudentRegistrationIdentityNormalizer.TryCreate(
@@ -97,18 +102,18 @@ namespace server.Controllers
                     identity is null)
                     return BadRequest(new { Message = "Student identity details are invalid." });
 
-                if (!_idVerificationReceiptValidator.TryValidate(
+                if (!institutionalStudent && (!_idVerificationReceiptValidator.TryValidate(
                         dto.IdVerificationReceipt,
                         identity,
-                        out var verifiedReceipt) ||
-                    verifiedReceipt is null)
+                        out verifiedReceipt) ||
+                    verifiedReceipt is null))
                     return BadRequest(new { Message = "The student ID verification receipt is invalid or expired." });
 
                 try
                 {
                     var registration = await _studentRegistrationService.RegisterAsync(
                         dto,
-                        verifiedReceipt,
+                        institutionalStudent ? null : verifiedReceipt,
                         cancellationToken);
                     _logger.LogInformation(
                         registration.Created

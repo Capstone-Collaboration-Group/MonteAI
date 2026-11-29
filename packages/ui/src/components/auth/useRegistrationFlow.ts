@@ -10,7 +10,7 @@ import { createFirebaseTokenAccessors, createStudentSignupFlow, RegistrationErro
 import { PRIVACY_NOTICE_VERSION, TERMS_AND_CONDITIONS_VERSION, type RegistrationDraft,
   type RegistrationRole, type RegisterUserRequest, type StudentIdVerificationRequest,
   type StudentIdVerificationResponse } from "@monteai/types";
-import { FACULTY_EMAIL_DOMAIN, isValidEmailForRole, toRegistrationDraft } from "@monteai/utils";
+import { FACULTY_EMAIL_DOMAIN, isInstitutionalStudentEmail, isValidEmailForRole, toRegistrationDraft } from "@monteai/utils";
 import { clearPendingRegistration, getActivePendingRegistration, savePendingRegistration, subscribePendingRegistration,
   type PendingRegistration } from "./pendingRegistration";
 import { instituteLabel, normalizeInstitute, normalizeProgram, programLabel, PROGRAM_INSTITUTE } from "./registrationOptions";
@@ -211,11 +211,14 @@ export function useRegistrationFlow(props: RegistrationFormProps) {
       throw new RegistrationError("identity_mismatch");
     }
     assertDraft(clean, epoch, signal);
-    if (clean.role === "Student" && (typeof request.idVerificationReceipt !== "string" || !request.idVerificationReceipt || request.idVerificationReceipt.length > 4096)) {
-      throw new RegistrationError("invalid_receipt");
+    const institutionalStudent = clean.role === "Student" && isInstitutionalStudentEmail(clean.email);
+    if (clean.role === "Student" && !institutionalStudent) {
+      if (typeof request.idVerificationReceipt !== "string" || !request.idVerificationReceipt || request.idVerificationReceipt.length > 4096) {
+        throw new RegistrationError("invalid_receipt");
+      }
     }
     const profile: RegisterUserRequest = { ...clean,
-      ...(clean.role === "Student" ? { idVerificationReceipt: request.idVerificationReceipt } : {}) };
+      ...(clean.role === "Student" && !institutionalStudent ? { idVerificationReceipt: request.idVerificationReceipt } : {}) };
     const discard = () => { profile.idVerificationReceipt = undefined; };
     signal.addEventListener("abort", discard, { once: true });
     try {
@@ -262,7 +265,12 @@ export function useRegistrationFlow(props: RegistrationFormProps) {
         try {
           const draft = await getVerifiedDraft();
           assertActive(epoch, signal);
-          if (draft.role !== "Faculty" || !isValidEmailForRole(draft.email, "Faculty")) throw new RegistrationError("faculty_email_required");
+          const institutionalStudent = draft.role === "Student" && isInstitutionalStudentEmail(draft.email);
+          if (draft.role === "Faculty") {
+            if (!isValidEmailForRole(draft.email, "Faculty")) throw new RegistrationError("faculty_email_required");
+          } else if (draft.role === "Student" && !institutionalStudent) {
+            throw new RegistrationError("faculty_email_required");
+          }
           await submitBoundRegistration(draft, signal);
         } catch (error) { failure = sanitizeRegistrationError(error); throw failure; }
       });
@@ -290,9 +298,14 @@ export function useRegistrationFlow(props: RegistrationFormProps) {
     if (draft.role === "Student") {
       try { requireStudentSignupDraft(draft); }
       catch (error) { hydrateForm(draft); goPhase("form"); setMessage({ type: "error", text: sanitizeRegistrationError(error).message }); return; }
-      goPhase("id"); // NEVER register or open a camera from email checks, polling, or restore
-      setMessage(null);
-    } else await completeFacultyRegistration();
+      if (!isInstitutionalStudentEmail(draft.email)) {
+        goPhase("id"); // NEVER register or open a camera from email checks, polling, or restore
+        setMessage(null);
+        return;
+      }
+      // Institutional address is the enrollment proof: skip capture/verification and register directly.
+    }
+    await completeFacultyRegistration();
   }, [assertActive, auth, completeFacultyRegistration, goPhase, hydrateForm]);
 
   useEffect(() => {
