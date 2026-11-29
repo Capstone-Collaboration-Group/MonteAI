@@ -1,9 +1,9 @@
 // packages/ui/src/pages/ThesisCatalogPage.tsx
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useTheses } from "@monteai/hooks";
 import type { ThesisService } from "@monteai/api";
 import { toThesisSummary } from "@monteai/types";
-import type { ThesisActionType } from "@monteai/types";
+import type { ThesisActionType, ThesisProgram } from "@monteai/types";
 import { ThesisCatalog, ThesisCatalogSkeleton } from "../components/Thesis";
 import type { CatalogNotice } from "../components/Thesis";
 import { ErrorState } from "../components/common";
@@ -23,6 +23,12 @@ interface ThesisCatalogPageProps {
   /** Optional banner above the catalog (edit/delete results, load failures). */
   notice?: CatalogNotice | null;
   onDismissNotice?: () => void;
+  /**
+   * Institute filter seed — the account's own institute mapped to a program
+   * code via programFromInstitute (Admins → null = All Institutes). Apps gate
+   * their first render on profile load, so this is stable before mount.
+   */
+  initialProgram?: ThesisProgram | null;
 }
 
 export function ThesisCatalogPage({
@@ -35,9 +41,14 @@ export function ThesisCatalogPage({
   onUploadThesis,
   notice = null,
   onDismissNotice,
+  initialProgram = null,
   // onFilterClick, remove this comment if there will be future Filter features from the ThesisCatalog Component.
 }: ThesisCatalogPageProps) {
-  const { theses: rawTheses, isLoading, isError, refetch } = useTheses(thesisService);
+  // Controlled institute filter: seeded once from the profile's institute and
+  // then owned here so switching chips refetches via useTheses' query key.
+  const [program, setProgram] = useState<ThesisProgram | null>(initialProgram);
+
+  const { theses: rawTheses, isLoading, isError, refetch } = useTheses(thesisService, program);
 
   const theses = useMemo(() => rawTheses.map(toThesisSummary), [rawTheses]);
   const featuredThesis = theses[0];
@@ -84,6 +95,8 @@ export function ThesisCatalogPage({
       notice={notice}
       onDismissNotice={onDismissNotice}
       searchTheses={(query, mode) => thesisService.searchTheses(query, mode)}
+      program={program}
+      onProgramChange={setProgram}
       // onFilterClick={onFilterClick}
     />
   );

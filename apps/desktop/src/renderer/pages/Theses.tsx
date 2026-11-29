@@ -5,6 +5,7 @@ import { ThesisUploadModal, ThesisEditModal, ThesisDeleteDialog } from "@monteai
 import { useRequestRevision } from "@/hooks/useRequestRevision";
 import { useRejectThesis } from "@/hooks/useRejectThesis";
 import { useSubmitThesis, useUpdateThesis, useDeleteThesis, useIngestThesis, useUserProfile } from "@monteai/hooks";
+import { programFromInstitute } from "@monteai/types";
 import { profileService } from "../lib/authServices";
 import { thesisService } from "../lib/thesisService";
 import { useNavigate } from "react-router-dom";
@@ -32,7 +33,7 @@ function getActionErrorMessage(err: unknown, forbiddenMessage: string, fallback:
 
 export default function Theses() {
   const navigate = useNavigate();
-  const { profile } = useUserProfile(profileService);
+  const { profile, isLoading } = useUserProfile(profileService);
   const { mutate: ingest } = useIngestThesis(thesisService);
   const { mutate: revision } = useRequestRevision();
   const { mutate: reject } = useRejectThesis();
@@ -131,12 +132,17 @@ export default function Theses() {
 
   const canUpload = isAdmin;
 
+  // Profile gates the first render: initialProgram is captured in state by
+  // ThesisCatalogPage at mount, so the institute seed must be correct then.
+  if (isLoading) return null;
+
   return (
     <>
       <ThesisCatalogPage
         thesisService={thesisService}
         allowedActions={allowedActions}
         canUpload={canUpload}
+        initialProgram={programFromInstitute(profile?.institute)}
         onUploadThesis={() => {
           setUploadError(null);
           setUploadSuccess(null);

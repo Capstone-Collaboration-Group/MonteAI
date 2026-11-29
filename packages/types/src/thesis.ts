@@ -99,6 +99,21 @@ export function instituteMatchesProgram(
   return PROGRAM_KEYWORDS[program].some((keyword) => value.includes(keyword));
 }
 
+/**
+ * The catalog filter default for a profile's institute: the matching program
+ * code (ICS / IBE / ITE), or null when the institute is missing/unmatched
+ * (Admins have no institute → they default to "All institutes").
+ */
+export function programFromInstitute(
+  institute: string | null | undefined
+): ThesisProgram | null {
+  if (!institute) return null;
+  return (
+    THESIS_PROGRAMS.find((p) => instituteMatchesProgram(institute, p.code))?.code ??
+    null
+  );
+}
+
 export interface ThesisSummary { 
   id: string;
   groupId: string;
