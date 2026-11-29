@@ -19,7 +19,7 @@ import { useIsFocused } from '@react-navigation/native';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { PRIVACY_NOTICE_VERSION, TERMS_AND_CONDITIONS_VERSION, type StudentRegistrationDraft } from '@monteai/types';
 import type { StudentSignupFlow } from '@monteai/api';
-import { isValidEmailForRole } from '@monteai/utils';
+import { isInstitutionalStudentEmail, isValidEmailForRole } from '@monteai/utils';
 import type { PendingStudentRegistration, StudentRegistrationInput } from '@/lib/registration/pendingRegistration';
 import { describeSignupAccountError, getResumeSignupStep, SIGNUP_EMAIL_STEP as VERIFY_STEP,
   SIGNUP_FORM_STEPS as TOTAL_FORM_STEPS, SIGNUP_ID_STEP as ID_STEP } from '@/lib/registration/signupSteps';
@@ -138,6 +138,8 @@ export default function SignUpFlow({
   const [resending, setResending] = useState(false);
   const [resendIn, setResendIn] = useState(0);
 
+  const institutional = isInstitutionalStudentEmail(email);
+
   const background = useThemeColor({}, 'background');
   const primary = useThemeColor({}, 'primary');
   const heading = useThemeColor({}, 'onSurface');
@@ -191,6 +193,39 @@ export default function SignUpFlow({
     const id = setTimeout(() => setResendIn((c) => c - 1), 1000);
     return () => clearTimeout(id);
   }, [resendIn]);
+
+  // Institutional email addresses prove enrollment, so the ID step skips the
+  // camera entirely and registers through the same single-flight controller.
+  const institutionalFlowHandled = useRef<StudentSignupFlow | null>(null);
+  const [institutionalFailure, setInstitutionalFailure] = useState<{
+    stage: string;
+    code: string;
+    message: string;
+    outcome?: string;
+    status?: number;
+  } | null>(null);
+  useEffect(() => flow.subscribe(value => {
+    if (value.failure) {
+      institutionalFlowHandled.current = null; // allow a fresh attempt after a surfaced failure
+      setInstitutionalFailure({ stage: value.failure.stage, code: value.failure.code, message: value.failure.message, outcome: value.failure.outcome, status: value.failure.status });
+    } else setInstitutionalFailure(null);
+  }), [flow]);
+  useEffect(() => {
+    if (step !== ID_STEP || !institutional) return;
+    if (!accountReady || !emailVerified || starting) return;
+    if (institutionalFlowHandled.current === flow) return;
+    if (flow.getState().phase !== 'ready') return;
+    institutionalFlowHandled.current = flow;
+    void (async () => {
+      const epoch = uiRevision.current;
+      try {
+        await flow.registerWithoutVerification();
+        if (uiRevision.current === epoch) onRegistered();
+      } catch {
+        // surfaced through the shared flow failure state
+      }
+    })();
+  }, [step, institutional, accountReady, emailVerified, starting, flow, onRegistered]);
 
   // ── Handlers ─────────────────────────────────────────────────────
   const goBack = useCallback(() => {
@@ -320,6 +355,17 @@ export default function SignUpFlow({
         setErrors({});
         setResendIn(RESEND_COOLDOWN_SECONDS);
         changeStep(VERIFY_STEP);
+      } else if (institutional) {
+        // Institutional addresses are the school-issued proof of enrollment, so
+        // signup registers straight through the receipt-free flow (no ID capture).
+        setErrors({});
+        void (async () => {
+          const epoch = uiRevision.current;
+          try {
+            await flow.registerWithoutVerification();
+            if (mounted.current && epoch === uiRevision.current) onRegistered();
+          } catch { /* surfaced through the flow failure state */ }
+        })();
       } else {
         // Mock / verified resume still requires explicit Android ID capture.
         setErrors({});
@@ -489,12 +535,15 @@ export default function SignUpFlow({
 
             {/* Always mounted: closing just the preview after encoding must not
                 unmount/abort the session that still owns verification's JPEG. */}
-            <StudentIdCapture flow={flow} details={captureDetails} enabled={step === ID_STEP}
+            <StudentIdCapture flow={flow} details={captureDetails} enabled={step === ID_STEP && !institutional}
               accountReady={accountReady} emailVerified={emailVerified} ensureVerifiedAccount={ensureVerifiedAccount}
               onRegistered={onRegistered} onEdit={editDetails} />
 
             {/* ── Actions ── */}
             <View style={s.actions}>
+              {institutional && institutionalFailure ? (
+                <Text style={[s.stepHint, { color: body }]}>{institutionalFailure.message}</Text>
+              ) : null}
               {step === VERIFY_STEP ? (
                 <PrimaryButton
                   label={checking ? 'Checking…' : 'I’ve verified — Continue to ID'}

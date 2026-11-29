@@ -20,3 +20,13 @@ export function isValidEmailForRole(email: string, role: EmailRole): boolean {
   if (!isValidEmail(value)) return false;
   return role === "Student" || value.endsWith(FACULTY_EMAIL_DOMAIN.toLowerCase());
 }
+
+/**
+ * Institutional addresses (@student.pnm.edu.ph, legacy @pnm.edu.ph) are the
+ * school-issued proof of enrollment, so they skip the front-ID capture and
+ * verification step. Personal-email students must verify via ID capture.
+ */
+export function isInstitutionalStudentEmail(email: string): boolean {
+  const value = email.trim().toLowerCase();
+  return value.endsWith(STUDENT_EMAIL_DOMAIN) || value.endsWith(FACULTY_EMAIL_DOMAIN);
+}

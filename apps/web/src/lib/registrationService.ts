@@ -3,7 +3,7 @@ import { createIdVerificationService, IdVerificationError, RegistrationError, re
   sanitizeIdVerificationError, sanitizeRegistrationError } from "@monteai/api";
 import type { RegistrationDraft, RegisterUserRequest, StudentIdVerificationRequest, StudentIdVerificationResponse } from "@monteai/types";
 import { PRIVACY_NOTICE_VERSION, TERMS_AND_CONDITIONS_VERSION } from "@monteai/types";
-import { isValidEmailForRole, toRegistrationDraft } from "@monteai/utils";
+import { isValidEmailForRole, isInstitutionalStudentEmail, toRegistrationDraft } from "@monteai/utils";
 import type { RegistrationIdVerification } from "@monteai/ui";
 import { auth } from "./firebase";
 import { apiClient } from "./apiClient";
@@ -110,12 +110,13 @@ export async function registerPendingProfile(request: RegisterUserRequest, optio
     if (!draft.termsAccepted || draft.termsVersion !== TERMS_AND_CONDITIONS_VERSION) throw new RegistrationError("terms_required");
     if (draft.role === "Student") {
       requireStudentSignupDraft(draft);
-      if (typeof request.idVerificationReceipt !== "string" || !request.idVerificationReceipt || request.idVerificationReceipt.length > 4096) {
+      const institutional = isInstitutionalStudentEmail(draft.email);
+      if (!institutional && (typeof request.idVerificationReceipt !== "string" || !request.idVerificationReceipt || request.idVerificationReceipt.length > 4096)) {
         throw new RegistrationError("invalid_receipt");
       }
     } else if (!isValidEmailForRole(draft.email, "Faculty")) throw new RegistrationError("faculty_email_required");
     if (!registrationUsesMock && !httpEndpoint(registrationApiBaseUrl)) throw new RegistrationError("service_unavailable");
-    profile = { ...draft, ...(draft.role === "Student" ? { idVerificationReceipt: request.idVerificationReceipt } : {}) };
+    profile = { ...draft, ...(draft.role === "Student" && !isInstitutionalStudentEmail(draft.email) ? { idVerificationReceipt: request.idVerificationReceipt } : {}) };
     signal.addEventListener("abort", discard, { once: true });
     if (registrationUsesMock) {
       // Keep Firebase identity checks, but NEVER send a mock receipt to the API.

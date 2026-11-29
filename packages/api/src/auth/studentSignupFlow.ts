@@ -6,7 +6,7 @@ import {
   type StudentIdVerificationRequest,
   type StudentIdVerificationResponse,
 } from "@monteai/types";
-import { createRegistrationReceiptStore, isValidEmailForRole, toRegistrationDraft } from "@monteai/utils";
+import { createRegistrationReceiptStore, isInstitutionalStudentEmail, isValidEmailForRole, toRegistrationDraft } from "@monteai/utils";
 import { sanitizeIdVerificationError } from "../id-verification/liveIdVerificationService";
 import { RegistrationError, sanitizeRegistrationError } from "./registrationError";
 
@@ -177,17 +177,20 @@ export function createStudentSignupFlow(dependencies: StudentSignupDependencies,
     return { draft, binding };
   }
 
-  async function registerHeldReceipt(current: Operation): Promise<void> {
+  async function registerHeldReceipt(current: Operation, requireReceipt = true): Promise<void> {
     current.stage = "registration";
     const { draft } = await checkedDraft(current);
-    const receipt = receipts.get(draft);
-    if (!receipt) throw new RegistrationError("invalid_receipt");
+    const receipt = requireReceipt ? receipts.get(draft) : undefined;
+    if (requireReceipt && !receipt) throw new RegistrationError("invalid_receipt");
+    // Institutional addresses prove enrollment without a capture; only they may
+    // register without a (never-created) verification receipt.
+    if (!requireReceipt && !isInstitutionalStudentEmail(draft.email)) throw new RegistrationError("invalid_receipt");
     publish({ phase: "registering", failure: undefined });
-    current.registrationRequest = { ...draft, idVerificationReceipt: receipt };
+    current.registrationRequest = { ...draft, ...(requireReceipt && receipt ? { idVerificationReceipt: receipt } : {}) };
     try {
       await dependencies.register(current.registrationRequest, current.controller.signal);
       assertActive(current);
-      forgetReceipt();
+      if (requireReceipt) forgetReceipt();
       publish({ phase: "complete", failure: undefined, retryAt: undefined });
     } finally {
       if (current.registrationRequest) current.registrationRequest.idVerificationReceipt = undefined;
@@ -310,7 +313,11 @@ export function createStudentSignupFlow(dependencies: StudentSignupDependencies,
     },
     async retryRegistration(signal?: AbortSignal): Promise<void> {
       if (state.phase !== "retry-registration") throw new RegistrationError("invalid_receipt");
-      return execute(registerHeldReceipt, undefined, signal);
+      return execute(current => registerHeldReceipt(current, true), undefined, signal);
+    },
+    /** Institutional-email registration: the @student/@pnm address proves enrollment, so no capture/receipt is needed. */
+    async registerWithoutVerification(signal?: AbortSignal): Promise<void> {
+      return execute(current => registerHeldReceipt(current, false), undefined, signal);
     },
     cancel,
     invalidate(): void {

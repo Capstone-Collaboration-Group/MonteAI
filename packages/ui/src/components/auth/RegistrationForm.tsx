@@ -61,12 +61,12 @@ export function RegistrationForm(props: RegistrationFormProps) {
       <div className="flex flex-col gap-4">
         <div className="flex flex-col items-center gap-3 py-4 text-center">
           <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10"><Mail className="h-7 w-7 text-primary" /></div>
-          <h2 className="text-2xl font-bold text-slate-900">{phase === "verify" ? "Verify your email" : "Complete faculty registration"}</h2>
+          <h2 className="text-2xl font-bold text-slate-900">{phase === "verify" ? "Verify your email" : "Completing Student registration"}</h2>
           <p className="max-w-md text-sm text-slate-600">
             {phase === "verify" ? <>Open the verification link sent to <span className="font-semibold">{form.email}</span>.
               {form.role === "Student" ? " Once verified, you will confirm your details and explicitly open the ID camera. Email verification alone does not finish signup."
                 : " This page continues once your email is verified."}</> : phase === "completing"
-              ? "Email verified. Setting up your faculty account…" : "We couldn't finish setting up your faculty account."}
+              ? "Email verified. Setting up your account…" : "We couldn't finish setting up your account."}
           </p>
         </div>
         {messageBox(message)}
