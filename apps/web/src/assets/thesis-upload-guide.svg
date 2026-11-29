@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 842 484" fill="none">
+  <title>MonteSkolar thesis document upload step</title>
+  <desc>A PDF upload area showing the maximum file size and Cancel and Next controls.</desc>
+  <rect width="842" height="484" fill="#FCF9F8"/>
+
+  <text x="29" y="46" fill="#0D7856" font-family="Arial, sans-serif" font-size="22" font-weight="700">Upload Thesis Document</text>
+  <text x="29" y="80" fill="#6E7A73" font-family="Arial, sans-serif" font-size="17">Please provide the final version of your thesis in a digital format for archival and review.</text>
+
+  <rect x="30" y="112" width="789" height="274" rx="17" stroke="#BEC9C1" stroke-width="3" stroke-dasharray="9 7"/>
+  <circle cx="424" cy="195" r="30" fill="#EAEFED"/>
+  <path d="M413 201v-4a11 11 0 0 1 21-4 8 8 0 0 1 2 16h-5m-8 0v-15m0 0-6 6m6-6 6 6" stroke="#0D7856" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <text x="424" y="258" text-anchor="middle" fill="#0D7856" font-family="Arial, sans-serif" font-size="18" font-weight="700">Drag &amp; Drop your thesis document</text>
+  <text x="424" y="280" text-anchor="middle" fill="#0D7856" font-family="Arial, sans-serif" font-size="18" font-weight="700">OR tap to browse files</text>
+
+  <rect x="338" y="301" width="59" height="33" rx="17" fill="#FCF9F8" stroke="#BEC9C1" stroke-width="1.5"/>
+  <text x="367" y="322" text-anchor="middle" fill="#3E4943" font-family="Arial, sans-serif" font-size="13" font-weight="700">PDF</text>
+  <rect x="408" y="301" width="105" height="33" rx="17" fill="#FCF9F8" stroke="#BEC9C1" stroke-width="1.5"/>
+  <text x="460" y="322" text-anchor="middle" fill="#3E4943" font-family="Arial, sans-serif" font-size="13" font-weight="700">MAX 25MB</text>
+
+  <rect x="613" y="417" width="107" height="51" rx="9" fill="#006E00"/>
+  <text x="666" y="449" text-anchor="middle" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="19" font-weight="700">Cancel</text>
+  <rect x="734" y="417" width="86" height="51" rx="9" fill="#0D7856" fill-opacity=".55"/>
+  <text x="777" y="449" text-anchor="middle" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="19" font-weight="700">Next</text>
+</svg>

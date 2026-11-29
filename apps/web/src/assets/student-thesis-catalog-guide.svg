@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1518 702" fill="none">
+  <title>MonteSkolar thesis catalog</title>
+  <desc>A thesis catalog page with a submission summary, approval chart, and manuscript registry.</desc>
+  <rect width="1518" height="702" fill="#FCF9F8"/>
+  <rect width="280" height="702" fill="#FCF9F8"/>
+  <path d="M279.5 0v702" stroke="#BEC9C1"/>
+  <circle cx="24" cy="24" r="13" fill="#E9D974" stroke="#005D41" stroke-width="2"/>
+  <circle cx="24" cy="24" r="8" stroke="#005D41" stroke-width="1.5"/>
+  <path d="m24 17 2 5 5 2-5 2-2 5-2-5-5-2 5-2 2-5Z" fill="#005D41"/>
+  <text x="51" y="30" fill="#1B1B1C" font-family="Arial, sans-serif" font-size="15" font-weight="700">MonteSkolar</text>
+  <path d="M194 19h12m-12 6h12m-12 6h12" stroke="#3E4943" stroke-width="2" stroke-linecap="round"/>
+  <path d="M237 31c0-6 1-11 6-11s6 5 6 11m-14 0h16m-11 5h7" stroke="#1B1B1C" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="257" cy="12" r="8" fill="#D92D3A"/>
+  <text x="254" y="15" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="9" font-weight="700">2</text>
+  <rect x="5" y="117" width="257" height="41" rx="8" fill="#005D41"/>
+  <circle cx="30" cy="137" r="7" stroke="#FFFFFF" stroke-width="2"/>
+  <path d="m35 142 5 5" stroke="#FFFFFF" stroke-width="2"/>
+  <text x="56" y="143" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="14" font-weight="700">Find thesis</text>
+  <g fill="#3E4943" font-family="Arial, sans-serif" font-size="14">
+    <text x="18" y="76">＋ New chat</text>
+    <rect x="18" y="173" width="15" height="18" rx="2" stroke="#3E4943" stroke-width="2"/>
+    <text x="56" y="187">Submit Thesis</text>
+    <path d="M18 227 34 220v15l-16-8Zm0 0-3-6m8 9 2 7" stroke="#3E4943" stroke-width="2"/>
+    <text x="56" y="232">Announcements</text>
+    <circle cx="25" cy="265" r="7" stroke="#3E4943" stroke-width="2"/>
+    <circle cx="36" cy="267" r="4" stroke="#3E4943" stroke-width="2"/>
+    <text x="56" y="271">Research Groups</text>
+    <rect x="18" y="291" width="16" height="16" rx="2" stroke="#3E4943" stroke-width="2"/>
+    <text x="56" y="305">Schedules</text>
+    <circle cx="26" cy="344" r="8" stroke="#3E4943" stroke-width="2"/>
+    <text x="56" y="349">Settings</text>
+  </g>
+  <text x="18" y="394" fill="#6E7A73" font-family="Arial, sans-serif" font-size="11" font-weight="700">RECENTS</text>
+  <g fill="#3E4943" font-family="Arial, sans-serif" font-size="13">
+    <circle cx="28" cy="434" r="9" stroke="#6E7A73" stroke-width="2"/><text x="51" y="439">recommend me stu...</text>
+    <circle cx="28" cy="479" r="9" stroke="#6E7A73" stroke-width="2"/><text x="51" y="484">can you look for stu...</text>
+    <circle cx="28" cy="524" r="9" stroke="#6E7A73" stroke-width="2"/><text x="51" y="529">what can you do?</text>
+    <circle cx="28" cy="569" r="9" stroke="#6E7A73" stroke-width="2"/><text x="51" y="574">hello</text>
+    <circle cx="28" cy="614" r="9" stroke="#6E7A73" stroke-width="2"/><text x="51" y="619">Can you look for rela...</text>
+  </g>
+  <path d="M0 663h280" stroke="#BEC9C1"/>
+  <circle cx="18" cy="683" r="13" fill="#0D7856"/>
+  <text x="14" y="687" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="11" font-weight="700">L</text>
+  <text x="42" y="687" fill="#6E7A73" font-family="Arial, sans-serif" font-size="10">liyo.wang@student.pnm.edu...</text>
+
+  <rect x="318" y="33" width="1152" height="94" rx="18" fill="#FCF9F8" stroke="#E0E2DE" stroke-width="2"/>
+  <text x="338" y="68" fill="#0D7856" font-family="Arial, sans-serif" font-size="14">Thesis management</text>
+  <text x="338" y="101" fill="#1B1B1C" font-family="Arial, sans-serif" font-size="26" font-weight="700">Catalog</text>
+  <rect x="869" y="58" width="355" height="43" rx="9" fill="#FCF9F8" stroke="#D8DAD6" stroke-width="1.5"/>
+  <circle cx="891" cy="79" r="6" stroke="#6E7A73" stroke-width="2"/>
+  <path d="m896 84 5 5" stroke="#6E7A73" stroke-width="2" stroke-linecap="round"/>
+  <text x="911" y="85" fill="#8A918E" font-family="Arial, sans-serif" font-size="15">Search by title, author, or keyword</text>
+  <text x="1242" y="85" fill="#1B1B1C" font-family="Arial, sans-serif" font-size="15">All statuses</text>
+  <path d="m1348 76 5 5 5-5" stroke="#3E4943" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="318" y="172" fill="#3E4943" font-family="Arial, sans-serif" font-size="14">Reviewing 0 active submissions and 9 archived works.</text>
+
+  <rect x="318" y="205" width="729" height="343" rx="12" fill="#FFFFFF" stroke="#D5DAD6" stroke-width="2"/>
+  <text x="345" y="255" fill="#1B1B1C" font-family="Arial, sans-serif" font-size="20" font-weight="700">Test Thesis</text>
+  <rect x="924" y="232" width="94" height="28" rx="14" fill="#E5F0FF"/>
+  <text x="940" y="251" fill="#4B77D1" font-family="Arial, sans-serif" font-size="13" font-weight="700">Scheduled</text>
+  <circle cx="354" cy="288" r="5" stroke="#8A918E" stroke-width="1.5"/>
+  <text x="368" y="293" fill="#6E7A73" font-family="Arial, sans-serif" font-size="14">Liyo P. Wang</text>
+  <rect x="475" y="280" width="12" height="12" rx="2" stroke="#8A918E" stroke-width="1.5"/>
+  <text x="495" y="293" fill="#6E7A73" font-family="Arial, sans-serif" font-size="14">Oct 2, 2026</text>
+  <text x="345" y="335" fill="#3E4943" font-family="Arial, sans-serif" font-size="15">Thesis Test</text>
+  <rect x="345" y="479" width="153" height="41" rx="7" fill="#005D41"/>
+  <text x="364" y="505" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="14" font-weight="700">View Details</text>
+  <path d="M474 493h12m-5-5 5 5-5 5" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="1069" y="205" width="401" height="343" rx="18" fill="#005D41"/>
+  <text x="1096" y="247" fill="#A1FDD2" font-family="Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="1.5">SUBMISSION HEALTH</text>
+  <text x="1096" y="296" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="40" font-weight="700">90%</text>
+  <text x="1187" y="292" fill="#A1FDD2" font-family="Arial, sans-serif" font-size="17">Approval</text>
+  <text x="1096" y="333" fill="#A1FDD2" font-family="Arial, sans-serif" font-size="14">Based on indexed theses in the repository.</text>
+  <path d="M1167 493h274M1167 493V370" stroke="#003F2E" stroke-width="2"/>
+  <path d="M1167 462h274M1167 432h274M1167 401h274M1200 370v123M1250 370v123M1300 370v123M1350 370v123" stroke="#0D7856" stroke-width="1"/>
+  <g fill="#A1FDD2" font-family="Arial, sans-serif" font-size="11">
+    <text x="1151" y="497">0</text><text x="1151" y="466">3</text><text x="1151" y="436">6</text><text x="1151" y="405">9</text><text x="1147" y="374">12</text>
+    <text x="1294" y="516">2026</text>
+  </g>
+  <circle cx="1303" cy="400" r="5" fill="#FCF9F8" stroke="#1B1B1C" stroke-width="2"/>
+
+  <rect x="318" y="575" width="1152" height="127" rx="18" fill="#FCF9F8" stroke="#D5DAD6" stroke-width="2"/>
+  <text x="345" y="625" fill="#1B1B1C" font-family="Arial, sans-serif" font-size="20" font-weight="700">Manuscript Registry</text>
+  <rect x="1365" y="598" width="70" height="40" rx="8" fill="#F4F1EF"/>
+  <rect x="1380" y="608" width="12" height="12" rx="2" stroke="#6E7A73" stroke-width="1.5"/>
+  <path d="M1402 610h19m-19 6h19m-19 6h19" stroke="#0D7856" stroke-width="1.7" stroke-linecap="round"/>
+  <path d="M318 661h1152" stroke="#BEC9C1"/>
+  <g fill="#6E7A73" font-family="Arial, sans-serif" font-size="12">
+    <text x="345" y="690">TITLE</text><text x="784" y="690">AUTHORS</text><text x="1092" y="690">STATUS</text><text x="1244" y="690">DATE</text><text x="1391" y="690">ACTION</text>
+  </g>
+</svg>
