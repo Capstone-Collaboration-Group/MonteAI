@@ -55,6 +55,14 @@ public static partial class StudentRegistrationIdentityNormalizer
     public static string NormalizeEmail(string? value) =>
         (value ?? string.Empty).Trim().ToLowerInvariant();
 
+    /// <summary>
+    /// Institutional addresses (@student.pnm.edu.ph, legacy @pnm.edu.ph) are the
+    /// school-issued proof of enrollment and skip the front-ID verification step.
+    /// </summary>
+    public static bool IsInstitutionalEmail(string? value) =>
+        (value ?? string.Empty).EndsWith("@student.pnm.edu.ph", StringComparison.OrdinalIgnoreCase) ||
+        (value ?? string.Empty).EndsWith("@pnm.edu.ph", StringComparison.OrdinalIgnoreCase);
+
     public static string NormalizeStudentNumber(string value)
     {
         var translated = value

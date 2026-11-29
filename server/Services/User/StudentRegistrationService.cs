@@ -27,15 +27,20 @@ public sealed class StudentRegistrationService : IStudentRegistrationService
 
     public async Task<StudentRegistrationResult> RegisterAsync(
         RegisterUserDto dto,
-        VerifiedIdVerificationReceipt receipt,
+        VerifiedIdVerificationReceipt? receipt,
         CancellationToken cancellationToken = default)
     {
         var fingerprint = RegistrationFingerprint(dto);
-        var prior = await _db.ConsumedIdVerificationReceipts
-            .AsNoTracking()
-            .SingleOrDefaultAsync(row => row.Jti == receipt.Jti, cancellationToken);
-        if (prior is not null)
-            return await ResolveIdempotentRetryAsync(prior, receipt, fingerprint, cancellationToken);
+        // Institutional addresses prove enrollment without an ID scan, so they
+        // register without a verification receipt (and therefore without consumption).
+        if (receipt is not null)
+        {
+            var prior = await _db.ConsumedIdVerificationReceipts
+                .AsNoTracking()
+                .SingleOrDefaultAsync(row => row.Jti == receipt.Jti, cancellationToken);
+            if (prior is not null)
+                return await ResolveIdempotentRetryAsync(prior, receipt, fingerprint, cancellationToken);
+        }
 
         if (await _db.Students.AsNoTracking().AnyAsync(student => student.Id == dto.Id, cancellationToken))
             throw new StudentRegistrationConflictException();
@@ -52,18 +57,21 @@ public sealed class StudentRegistrationService : IStudentRegistrationService
         student.CreatedAt = now;
         student.UpdatedAt = now;
 
-        var consumption = new ConsumedIdVerificationReceipt
-        {
-            Jti = receipt.Jti,
-            FirebaseUid = receipt.FirebaseUid,
-            RegistrationFingerprint = fingerprint,
-            TemplateId = receipt.TemplateId,
-            ConsumedAtUtc = now,
-            ExpiresAtUtc = receipt.ExpiresAtUtc,
-        };
-
         _db.Students.Add(student);
-        _db.ConsumedIdVerificationReceipts.Add(consumption);
+        if (receipt is not null)
+        {
+            var consumption = new ConsumedIdVerificationReceipt
+            {
+                Jti = receipt.Jti,
+                FirebaseUid = receipt.FirebaseUid,
+                RegistrationFingerprint = fingerprint,
+                TemplateId = receipt.TemplateId,
+                ConsumedAtUtc = now,
+                ExpiresAtUtc = receipt.ExpiresAtUtc,
+            };
+
+            _db.ConsumedIdVerificationReceipts.Add(consumption);
+        }
         try
         {
             // EF wraps this single SaveChanges call in one database transaction:
