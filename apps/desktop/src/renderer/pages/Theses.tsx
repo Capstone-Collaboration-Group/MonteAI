@@ -5,6 +5,7 @@ import { ThesisUploadModal, ThesisEditModal, ThesisDeleteDialog } from "@monteai
 import { useRequestRevision } from "@/hooks/useRequestRevision";
 import { useRejectThesis } from "@/hooks/useRejectThesis";
 import { useSubmitThesis, useUpdateThesis, useDeleteThesis, useIngestThesis, useUserProfile } from "@monteai/hooks";
+import { programFromInstitute } from "@monteai/types";
 import { profileService } from "../lib/authServices";
 import { thesisService } from "../lib/thesisService";
 import { useNavigate } from "react-router-dom";
@@ -32,7 +33,7 @@ function getActionErrorMessage(err: unknown, forbiddenMessage: string, fallback:
 
 export default function Theses() {
   const navigate = useNavigate();
-  const { profile } = useUserProfile(profileService);
+  const { profile, isLoading } = useUserProfile(profileService);
   const { mutate: ingest } = useIngestThesis(thesisService);
   const { mutate: revision } = useRequestRevision();
   const { mutate: reject } = useRejectThesis();
@@ -53,16 +54,20 @@ export default function Theses() {
   const [notice, setNotice] = useState<{ variant: "success" | "error"; message: string } | null>(null);
 
   const isAdmin = profile?.role === "Admin";
+  const isProgramHead = profile?.role === "ProgramHead";
 
-  // Full CRUD (edit/delete) is Admin-only; moderation stays as before.
-  // Reindex (re-run metadata-only ingestion) is Admin-only too and is only
-  // offered for already-approved/indexed rows (see ThesisListView).
+  // Full CRUD (edit/delete), approval and reindex are Admin-only. Program Heads
+  // can request revision or reject from the catalog. Faculty lost moderation
+  // entirely; the server enforces the same split (PATCH update/status allows
+  // Approved/Indexed only for Admin, and POST thesis/ingest is Admin-only).
   // Web/mobile never pass these actions, so the catalog is read-only there.
   const allowedActions: ThesisActionType[] = isAdmin
     ? ["approve", "reject", "revision", "edit", "delete", "reindex"]
-    : ["approve", "reject", "revision"];
+    : isProgramHead
+    ? ["reject", "revision"]
+    : [];
 
-  // Shared by approve and reindex: both POST /thesis/ingest, where the
+  // Admin-only approve/reindex share POST /thesis/ingest, where the
   // server resolves the metadata and upserts the single metadata vector
   // synchronously.
   const runIngest = (thesisId: string, action: "approve" | "reindex") => {
@@ -131,12 +136,18 @@ export default function Theses() {
 
   const canUpload = isAdmin;
 
+  // Profile gates the first render: initialProgram is captured in state by
+  // ThesisCatalogPage at mount, so the institute seed must be correct then.
+  if (isLoading) return null;
+
   return (
     <>
       <ThesisCatalogPage
         thesisService={thesisService}
         allowedActions={allowedActions}
         canUpload={canUpload}
+        initialProgram={programFromInstitute(profile?.institute)}
+        showSubmitter
         onUploadThesis={() => {
           setUploadError(null);
           setUploadSuccess(null);

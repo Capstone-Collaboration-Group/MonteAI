@@ -7,16 +7,27 @@ namespace server.Services.Interfaces
     {
         /// <param name="program">Optional academic-program filter (ICS / IBE /
         /// ITE) forwarded to the repository. Null / unknown returns unfiltered.</param>
+        /// <param name="caller">Authenticated caller — applies the shared
+        /// visibility filter (faculty theses Admin/owner-only; Student/Faculty
+        /// see published rows + their own). Null = internal call, unfiltered.</param>
         Task<IEnumerable<ThesisResponseDto>> GetFirst20ThesisAsync(
             string? program = null,
-            string? studentId = null);
+            ThesisCaller? caller = null);
         Task<IReadOnlyList<ThesisResponseDto>> SearchAsync(
             string query,
             bool semantic,
-            string? studentId,
+            ThesisCaller? caller,
             CancellationToken cancellationToken = default);
 
-        Task<ThesisResponseDto?> GetByIdAsync(Guid id);
+        /// <param name="caller">When provided, hidden rows (visibility filter)
+        /// resolve to null → the endpoint 404s instead of leaking existence.</param>
+        Task<ThesisResponseDto?> GetByIdAsync(Guid id, ThesisCaller? caller = null);
+
+        /// <summary>
+        /// Single-thesis form of the shared visibility filter — gate versions /
+        /// download-url endpoints on it so hidden theses can't be probed by id.
+        /// </summary>
+        Task<bool> CanViewAsync(Guid thesisId, ThesisCaller? caller);
 
         /// <summary>
         /// The thesis submitted by the caller's research group — powers the

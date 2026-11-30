@@ -5,7 +5,7 @@ using server.Services.Interfaces;
 
 namespace server.Controllers
 {
-    // Admin-only backup surface for the desktop Backup page:
+    // Admin + Program Head backup surface for the desktop Backup page:
     //   GET  stats      — live counts/sizes per category
     //   POST manifest   — inventory JSON (desktop saves it locally)
     //   POST pdf-plan   — container SAS + PDF list (desktop pulls from Blob)
@@ -13,7 +13,7 @@ namespace server.Controllers
     //                     database.bacpac when selected, manifest, README)
     [ApiController]
     [Route("api/v1/[controller]")]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,ProgramHead")]
     public class BackupController : ControllerBase
     {
         private readonly IBackupService _service;

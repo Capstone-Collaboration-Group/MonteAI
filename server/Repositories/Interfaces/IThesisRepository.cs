@@ -12,9 +12,27 @@ namespace server.Repositories.Interfaces
         /// <param name="program">Optional academic-program filter (ICS / IBE /
         /// ITE). Matched case-insensitively against the research group leader's
         /// institute via keyword; null / unknown returns unfiltered.</param>
+        /// <param name="caller">Authenticated caller — applies the shared
+        /// visibility filter (see ThesisRepository.ApplyVisibility). Null =
+        /// internal call, unfiltered.</param>
         Task<IEnumerable<Thesis>> GetFirst20ThesisAsync(
             string? program = null,
-            string? studentId = null);
+            ThesisCaller? caller = null);
+
+        /// <summary>
+        /// Whether <paramref name="caller"/> may see this thesis at all — the
+        /// single-thesis form of the shared visibility filter. Used to 404
+        /// hidden rows on direct view / versions / download endpoints.
+        /// </summary>
+        Task<bool> CanViewAsync(Guid id, ThesisCaller? caller);
+
+        /// <summary>
+        /// Maps uploader ids → "Student" | "Faculty" | "Admin" for the
+        /// SubmitterRole badge. Resolved at read time from the role tables;
+        /// unknown ids default to "Student".
+        /// </summary>
+        Task<IReadOnlyDictionary<string, string>> ResolveSubmitterRolesAsync(
+            IReadOnlyCollection<string> uploadedByIds);
 
         Task<Thesis?> GetThesisByIdAsync(Guid id);
 
@@ -39,11 +57,11 @@ namespace server.Repositories.Interfaces
         Task<IReadOnlyList<Thesis>> SearchCatalogAsync(
             string term,
             int limit,
-            string? studentId,
+            ThesisCaller? caller,
             CancellationToken cancellationToken = default);
         Task<IReadOnlyList<Thesis>> GetThesesByIdsAsync(
             IReadOnlyCollection<Guid> thesisIds,
-            string? studentId,
+            ThesisCaller? caller,
             CancellationToken cancellationToken = default);
 
         Task<Thesis> SubmitAsync(Thesis thesis);

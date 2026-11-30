@@ -1,7 +1,7 @@
 // packages/ui/src/components/Thesis/ThesisCatalog.tsx
 import { useEffect, useState } from "react";
-import { toThesisSummary } from "@monteai/types";
-import type { ThesisSummary, ThesisResponseDto, ThesisCatalogCounts, ThesisStatus, ThesisActionType } from "@monteai/types";
+import { toThesisSummary, THESIS_PROGRAMS, instituteMatchesProgram } from "@monteai/types";
+import type { ThesisSummary, ThesisResponseDto, ThesisCatalogCounts, ThesisStatus, ThesisActionType, ThesisProgram } from "@monteai/types";
 
 import { FeaturedThesisCard } from "./FeaturedThesisCard";
 import { SubmissionHealthCard } from "./SubmissionHealthCard";
@@ -37,9 +37,20 @@ interface ThesisCatalogProps {
   notice?: CatalogNotice | null;
   onDismissNotice?: () => void;
   searchTheses: (query: string, mode: "exact" | "semantic") => Promise<ThesisResponseDto[]>;
+  /**
+   * Institute filter (null = All Institutes). Controlled by the owning page,
+   * which seeds it from the account's own institute. Omit to hide the control.
+   */
+  program?: ThesisProgram | null;
+  onProgramChange?: (program: ThesisProgram | null) => void;
+  /** Admin-side registry: show the Student / Faculty / Admin submitter chip. */
+  showSubmitter?: boolean;
   // onFilterClick?: () => void;
 }
-const STATUS_OPTIONS: StatusFilter[] = ["None", "pending", "approved", "rejected", "revision", "indexed"];
+// "scheduled" belongs in the dropdown: ThesisStatus, StatusBadge and
+// ACTIONS_BY_STATUS all already handle it — only the options list was missing
+// it, which made Scheduled rows unfilterable.
+const STATUS_OPTIONS: StatusFilter[] = ["None", "pending", "approved", "scheduled", "rejected", "revision", "indexed"];
 const SPARSE_SEARCH_THRESHOLD = 3;
 
 export function ThesisCatalog({
@@ -57,6 +68,9 @@ export function ThesisCatalog({
   notice = null,
   onDismissNotice,
   searchTheses,
+  program = null,
+  onProgramChange,
+  showSubmitter = false,
   // onFilterClick,  
 }: ThesisCatalogProps) {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("None");
@@ -143,6 +157,12 @@ export function ThesisCatalog({
   const filteredTheses = listTheses.filter((item) => {
     if (statusFilter !== "None" && item.status !== statusFilter) return false;
 
+    // The main list is already institute-filtered server-side (?program=), but
+    // search results are not — searchTheses has no program param — so the
+    // institute chip is applied client-side to both paths (keyword lists match
+    // the server's, so the two filters agree).
+    if (program && !instituteMatchesProgram(item.institute, program)) return false;
+
     return true;
   });
 
@@ -192,8 +212,29 @@ export function ThesisCatalog({
               </div>
 
               {/* 4. Swapped native <select> for your reusable Select component */}
+              <div className="w-44">
+                <select
+                  aria-label="Filter by institute"
+                  value={program ?? "all"}
+                  onChange={(e) =>
+                    onProgramChange?.(
+                      e.target.value === "all" ? null : (e.target.value as ThesisProgram)
+                    )
+                  }
+                  className="rounded-full bg-surface-container-low"
+                >
+                  <option value="all">All Institutes</option>
+                  {THESIS_PROGRAMS.map((p) => (
+                    <option key={p.code} value={p.code}>
+                      {p.code}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <div className="w-48">
                 <select
+                  aria-label="Filter by status"
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
                   className="rounded-full bg-surface-container-low"
@@ -271,6 +312,7 @@ export function ThesisCatalog({
           onSelect={onViewDetails ?? onSelectThesis}
           onAction={onThesisAction}
           allowedActions={allowedActions}
+          showSubmitter={showSubmitter}
         />
       </div>
     </PageLayout>

@@ -1,11 +1,32 @@
 // packages/ui/src/components/Thesis/ThesisListView.tsx
 import { useState } from "react";
 import { FileText, LayoutGrid, List, LoaderCircle, MoreHorizontal } from "lucide-react";
-import type { ThesisSummary, ThesisStatus, ThesisActionType } from "@monteai/types";
+import type { ThesisSummary, ThesisStatus, ThesisActionType, SubmitterRole } from "@monteai/types";
 import { StatusBadge } from "./StatusBadge";
 import { Dropdown } from "../common/Dropdown";
 import { Button } from "../Button"; // <-- Imported your reusable Button
 import { EmptyState } from "../common/EmptyState";
+
+// ── Submitter badge (admin-side registry) ───────────────────────────────────
+// Student / Faculty / Admin — resolved server-side from the uploader's role
+// table, so faculty submissions are distinguishable from admin archival
+// uploads (both carry no research group). Undefined (legacy fixtures) reads
+// as "Student", matching the server's fallback.
+const SUBMITTER_STYLES: Record<SubmitterRole, string> = {
+  Student: "bg-surface-container-high text-on-surface-variant",
+  Faculty: "bg-amber-50 text-amber-700",
+  Admin: "bg-primary/10 text-primary",
+};
+
+function SubmitterChip({ role }: { role: SubmitterRole }) {
+  return (
+    <span
+      className={`ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${SUBMITTER_STYLES[role]}`}
+    >
+      {role}
+    </span>
+  );
+}
 
 interface ThesisAction {
   label: string;
@@ -62,6 +83,8 @@ interface ThesisListViewProps {
   onAction?: (thesisId: string, action: ThesisActionType) => void;
   defaultView?: "list" | "grid";
   allowedActions?: ThesisActionType[];
+  /** Render the Student / Faculty / Admin submitter chip beside the status. */
+  showSubmitter?: boolean;
 }
 
 function formatDate(iso: string) {
@@ -126,6 +149,7 @@ export function ThesisListView({
   onAction,
   defaultView = "list",
   allowedActions = [],
+  showSubmitter = false,
 }: ThesisListViewProps) {
   const [view, setView] = useState<"list" | "grid">(defaultView);
 
@@ -208,6 +232,9 @@ export function ThesisListView({
                   </td>
                   <td className="px-6 py-4">
                     <StatusBadge status={thesis.status} />
+                    {showSubmitter && (
+                      <SubmitterChip role={thesis.submitterRole ?? "Student"} />
+                    )}
                   </td>
                   <td className="whitespace-nowrap px-6 py-4 text-sm text-on-surface-variant">
                     {formatDate(thesis.submittedDate)}
@@ -231,7 +258,12 @@ export function ThesisListView({
               onClick={() => onSelect?.(thesis.id)}
               className="flex flex-col gap-3 rounded-xl border border-outline-variant p-4 text-left transition-colors hover:border-primary hover:bg-surface-container-low/50"
             >
-              <StatusBadge status={thesis.status} className="w-fit" />
+              <span className="flex flex-wrap items-center gap-1">
+                <StatusBadge status={thesis.status} className="w-fit" />
+                {showSubmitter && (
+                  <SubmitterChip role={thesis.submitterRole ?? "Student"} />
+                )}
+              </span>
               <p className="font-medium leading-snug text-on-surface">{thesis.title}</p>
               <p className="text-xs text-on-surface-variant">{thesis.institute}</p>
               <p className="mt-auto text-xs text-on-surface-variant">

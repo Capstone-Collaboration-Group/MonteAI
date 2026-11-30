@@ -84,6 +84,12 @@ namespace server.Repositories
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
+            // Account program check: the ITE / IBE "DEFENSE PROCEEDINGS"
+            // template renders only when at least one group member's institute
+            // matches those programs; ICS (or an unknown institute) keeps the
+            // department's 10-section form.
+            data.Template = ClassifyTemplate(students);
+
             if (group.Adviser != null)
             {
                 data.AdviserId = group.Adviser.Id;
@@ -205,6 +211,41 @@ namespace server.Repositories
 
             var name = first.Length == 0 ? last : $"{last}, {first}";
             return suffix.Length == 0 ? name : $"{name} {suffix}";
+        }
+
+        // Institute keyword → program, mirroring ThesisRepository.ProgramKeywords
+        // (matched case-insensitively against a student's Institute — NOT their
+        // Program value, which can contain "ics" and "technology" at once, e.g.
+        // "BS Information Technology"). Bare "education" is not an ITE keyword
+        // on purpose: it would collide with "Institute of Business Education".
+        private static readonly string[] IteKeywords =
+            ["teaching", "teacher", "technology", "ite"];
+
+        private static readonly string[] IbeKeywords =
+            ["business", "entrepreneurship", "ibe"];
+
+        /// <summary>
+        /// Account program check: <see cref="ProceedingsTemplate.General"/> when
+        /// ANY group member's institute matches ITE or IBE keywords, otherwise
+        /// <see cref="ProceedingsTemplate.Ics"/> (ICS and unknown institutes keep
+        /// the department's 10-section form).
+        /// </summary>
+        private static ProceedingsTemplate ClassifyTemplate(IReadOnlyCollection<Student> students)
+        {
+            foreach (var student in students)
+            {
+                var institute = student.Institute?.Trim();
+                if (string.IsNullOrEmpty(institute)) continue;
+
+                var value = institute.ToLowerInvariant();
+                if (IteKeywords.Any(k => value.Contains(k, StringComparison.Ordinal))
+                    || IbeKeywords.Any(k => value.Contains(k, StringComparison.Ordinal)))
+                {
+                    return ProceedingsTemplate.General;
+                }
+            }
+
+            return ProceedingsTemplate.Ics;
         }
 
         /// <summary>One student's "3-A" (Year Level + Section) label.</summary>

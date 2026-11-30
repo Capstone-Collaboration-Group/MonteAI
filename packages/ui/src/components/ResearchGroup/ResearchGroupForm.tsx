@@ -65,6 +65,7 @@ export function ResearchGroupForm({
   const [error, setError] = useState("");
 
   const isAdmin = role === "Admin";
+  const canPickLeader = isAdmin || role === "ProgramHead";
   const isStudent = role === "Student";
   // Students may only rename the group; ProgramHead/Admin may edit every field.
   const canEditMeta = mode === "create" || !isStudent;
@@ -82,7 +83,7 @@ export function ResearchGroupForm({
       setError("Research title is required.");
       return;
     }
-    if (mode === "create" && isAdmin && !values.leaderId) {
+    if (mode === "create" && canPickLeader && !values.leaderId) {
       setError("Please select a group leader.");
       return;
     }
@@ -153,7 +154,7 @@ export function ResearchGroupForm({
           </div>
         )}
 
-        {mode === "create" && isAdmin && (
+        {mode === "create" && canPickLeader && (
           <Select
             label="Group leader"
             placeholder="Select a student..."

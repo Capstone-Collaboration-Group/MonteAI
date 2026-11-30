@@ -142,10 +142,25 @@ export function ThesisPDFViewerPage({
   // stages the id here — the actual Firestore delete runs after confirmation.
   const [deleteCommentId, setDeleteCommentId] = useState<string | null>(null);
 
-  const canAnnotate = ANNOTATOR_ROLES.includes(role);
   const { user } = useAuth();
+  const currentUid = user?.uid ?? null;
 
   const { thesis } = useThesis(thesisService, thesisId);
+
+  // ── Self-review guard ────────────────────────────────────────────────
+  // A faculty member must never hold reviewer powers over the manuscript THEY
+  // submitted: opening their own thesis downgrades them to the student
+  // vocabulary — view-only + owner actions (no annotations, no reviewer mode,
+  // no approval powers, no Schedule button; "Submit a Revised Version" shows
+  // instead, since the layout's student branch is the owner branch).
+  // Everyone else keeps their real role. While the thesis is still loading,
+  // the caller's true role applies — no interactive reviewer UI renders in
+  // that window anyway (versions/annotations aren't loaded yet).
+  const isOwnThesis = thesis != null && thesis.uploadedById === currentUid;
+  const effectiveRole: ViewerRole =
+    role === "faculty" && isOwnThesis ? "student" : role;
+
+  const canAnnotate = ANNOTATOR_ROLES.includes(effectiveRole);
 
   const { versions, latestVersion, isLoading: versionsLoading } = useThesisVersions(
     thesisService,
@@ -174,8 +189,7 @@ export function ThesisPDFViewerPage({
   // else (students included) sees approved comments only. The server-side
   // proceedings reader applies the same rule so pending comments never reach
   // the printed PDF.
-  const currentUid = user?.uid ?? null;
-  const canApprove = role === "admin";
+  const canApprove = effectiveRole === "admin";
   const annotations = allAnnotations.filter((annotation) => {
     if ((annotation.status ?? "approved") !== "pending") return true;
     if (canApprove) return true;
@@ -191,14 +205,14 @@ export function ThesisPDFViewerPage({
   // trash button.) Everyone else keeps the existing behaviour.
   const canDeleteAnnotation = useCallback(
     (annotation: AnnotationResponseDto) => {
-      if (role !== "student") return true;
+      if (effectiveRole !== "student") return true;
       return (
         annotation.authorRole === "Student" &&
         currentUid != null &&
         annotation.reviewerId === currentUid
       );
     },
-    [role, currentUid]
+    [effectiveRole, currentUid]
   );
 
   const { mutate: createAnnotation, isPending: isCreating } =
@@ -221,10 +235,10 @@ export function ThesisPDFViewerPage({
         thesisId,
         thesisVersionId: activeVersionId,
         // Stamped on the document: Admin → approved, anyone else → pending.
-        input: { ...dto, authorRole: VIEWER_ROLE_TO_PROFILE_ROLE[role] },
+        input: { ...dto, authorRole: VIEWER_ROLE_TO_PROFILE_ROLE[effectiveRole] },
       });
     },
-    [thesisId, activeVersionId, createAnnotation, role]
+    [thesisId, activeVersionId, createAnnotation, effectiveRole]
   );
 
   const handleApprove = useCallback(
@@ -379,7 +393,7 @@ export function ThesisPDFViewerPage({
     <>
       <ThesisPDFViewerLayout
         thesis={thesis ?? null}
-        role={role}
+        role={effectiveRole}
         versions={versions}
         activeVersion={activeVersion ?? null}
         fileUrl={fileUrl}

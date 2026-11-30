@@ -32,9 +32,47 @@ namespace server.Repositories
             _db = db;
         }
 
+        /// <summary>
+        /// The one visibility rule for every catalog read (list, exact search,
+        /// semantic-search hydration, direct view). Null caller = internal
+        /// server call (analytics, ingestion) → no filtering.
+        ///
+        ///  1. Faculty-submitted theses (GroupId is null AND the uploader sits
+        ///     in the Faculties table) are Admin- or owner-only. Admin archival
+        ///     uploads also have GroupId null but their uploader is an Admin,
+        ///     so they stay public. Implemented as a NOT EXISTS-style subquery
+        ///     over the Faculties table so it translates in one SQL statement.
+        ///  2. Student / Faculty callers only see published (Indexed) rows —
+        ///     except their own submission, so they can keep tracking it.
+        ///     ProgramHead sees every status but is not exempt from rule 1.
+        /// </summary>
+        private IQueryable<Thesis> ApplyVisibility(IQueryable<Thesis> query, ThesisCaller? caller)
+        {
+            if (caller is null) return query;
+
+            query = query.Where(t =>
+                caller.IsAdmin ||
+                t.UploadedById == caller.Id ||
+                t.GroupId != null ||
+                !_db.Faculties.Any(f => f.Id == t.UploadedById));
+
+            if (caller.IsStudent || caller.IsFaculty)
+            {
+                query = query.Where(t =>
+                    t.Status == "Indexed" ||
+                    t.PineconeStatus == "Indexed" ||
+                    (caller.IsStudent
+                        ? t.ResearchGroup != null &&
+                          t.ResearchGroup.Students.Any(student => student.Id == caller.Id)
+                        : t.UploadedById == caller.Id));
+            }
+
+            return query;
+        }
+
         public async Task<IEnumerable<Thesis>> GetFirst20ThesisAsync(
             string? program = null,
-            string? studentId = null)
+            ThesisCaller? caller = null)
         {
             var query = _db.Theses
                 .Include(t => t.ResearchGroup)
@@ -46,14 +84,7 @@ namespace server.Repositories
                 .AsNoTracking()
                 .AsQueryable();
 
-            if (!string.IsNullOrWhiteSpace(studentId))
-            {
-                query = query.Where(t =>
-                    t.Status == "Indexed" ||
-                    t.PineconeStatus == "Indexed" ||
-                    (t.ResearchGroup != null &&
-                     t.ResearchGroup.Students.Any(student => student.Id == studentId)));
-            }
+            query = ApplyVisibility(query, caller);
 
             if (!string.IsNullOrWhiteSpace(program) &&
                 ProgramKeywords.TryGetValue(program.Trim(), out var keywords))
@@ -140,10 +171,45 @@ namespace server.Repositories
                 .ToListAsync(cancellationToken);
         }
 
+        public async Task<bool> CanViewAsync(Guid id, ThesisCaller? caller)
+            => await ApplyVisibility(_db.Theses.AsNoTracking(), caller)
+                .AnyAsync(t => t.Id == id);
+
+        /// <summary>
+        /// Batched submitter-role resolution for the SubmitterRole badge —
+        /// "Faculty" when the uploader sits in the Faculties table, "Admin" in
+        /// Admins, otherwise "Student". Faculty wins the tie so the badge always
+        /// agrees with the visibility filter in ApplyVisibility. No schema
+        /// change: the role is derived at read time.
+        /// </summary>
+        public async Task<IReadOnlyDictionary<string, string>> ResolveSubmitterRolesAsync(
+            IReadOnlyCollection<string> uploadedByIds)
+        {
+            var ids = uploadedByIds
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .Distinct()
+                .ToList();
+            if (ids.Count == 0) return new Dictionary<string, string>();
+
+            var facultyIds = await _db.Faculties
+                .Where(f => ids.Contains(f.Id))
+                .Select(f => f.Id)
+                .ToListAsync();
+            var adminIds = await _db.Admins
+                .Where(a => ids.Contains(a.Id))
+                .Select(a => a.Id)
+                .ToListAsync();
+
+            var roles = ids.ToDictionary(id => id, _ => "Student", StringComparer.Ordinal);
+            foreach (var id in adminIds) roles[id] = "Admin";
+            foreach (var id in facultyIds) roles[id] = "Faculty";
+            return roles;
+        }
+
         public async Task<IReadOnlyList<Thesis>> SearchCatalogAsync(
             string term,
             int limit,
-            string? studentId,
+            ThesisCaller? caller,
             CancellationToken cancellationToken = default)
         {
             var normalizedTerm = term.Trim().ToLower();
@@ -158,14 +224,7 @@ namespace server.Repositories
                 .AsNoTracking()
                 .AsQueryable();
 
-            if (!string.IsNullOrWhiteSpace(studentId))
-            {
-                query = query.Where(t =>
-                    t.Status == "Indexed" ||
-                    t.PineconeStatus == "Indexed" ||
-                    (t.ResearchGroup != null &&
-                     t.ResearchGroup.Students.Any(student => student.Id == studentId)));
-            }
+            query = ApplyVisibility(query, caller);
 
             query = query.Where(t => terms.Any(keyword =>
                 (t.Title ?? "").ToLower().Contains(keyword) ||
@@ -188,7 +247,7 @@ namespace server.Repositories
 
         public async Task<IReadOnlyList<Thesis>> GetThesesByIdsAsync(
             IReadOnlyCollection<Guid> thesisIds,
-            string? studentId,
+            ThesisCaller? caller,
             CancellationToken cancellationToken = default)
         {
             if (thesisIds.Count == 0) return [];
@@ -203,14 +262,7 @@ namespace server.Repositories
                 .AsNoTracking()
                 .Where(t => thesisIds.Contains(t.Id));
 
-            if (!string.IsNullOrWhiteSpace(studentId))
-            {
-                query = query.Where(t =>
-                    t.Status == "Indexed" ||
-                    t.PineconeStatus == "Indexed" ||
-                    (t.ResearchGroup != null &&
-                     t.ResearchGroup.Students.Any(student => student.Id == studentId)));
-            }
+            query = ApplyVisibility(query, caller);
 
             return await query.ToListAsync(cancellationToken);
         }

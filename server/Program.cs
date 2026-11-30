@@ -82,8 +82,9 @@ try
     }
 
     // Proceedings layout preview — runs INSTEAD of the web host and needs no DB:
-    //   dotnet run --project server -- --proceedings-preview [out.pdf] [--blank] [--role "Panel Member"]
-    // Renders the form from fixture data so layout changes can be eyeballed.
+    //   dotnet run --project server -- --proceedings-preview [out.pdf] [--blank] [--template general|ics]
+    // Renders the form from fixture data so layout changes can be eyeballed
+    // (--template general draws the ITE / IBE "DEFENSE PROCEEDINGS" letter form).
     if (args.Contains("--proceedings-preview", StringComparer.OrdinalIgnoreCase))
     {
         Environment.Exit(await server.Tools.ProceedingsPreviewRunner.RunAsync(args));
