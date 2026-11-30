@@ -67,9 +67,9 @@ export default function ChatPreview() {
     >
       <div className="mx-auto max-w-7xl">
         {/* 2-Column Grid on lg: Left info + prompt selectors, Right chat window */}
-        <div className="grid gap-12 lg:grid-cols-12 lg:items-center">
+        <div className="grid gap-8 sm:gap-10 lg:grid-cols-12 lg:items-center lg:gap-12">
           {/* Left Column: Explanatory & Interactive Prompt Prompts (5 cols) */}
-          <div className="lg:col-span-5">
+          <div className="min-w-0 lg:col-span-5">
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary sm:text-sm">
               MonteAI in Action
             </p>
@@ -96,7 +96,7 @@ export default function ChatPreview() {
                   key={item.prompt}
                   type="button"
                   onClick={() => setSelectedIndex(idx)}
-                  className={`flex w-full text-left items-start gap-3 rounded-xl border p-3.5 text-xs transition-all ${
+                  className={`flex w-full items-start gap-3 rounded-xl border p-3 text-left text-xs transition-all sm:p-3.5 ${
                     selectedIndex === idx
                       ? "border-primary bg-primary/10 font-semibold text-primary shadow-sm"
                       : "border-outline-variant/60 bg-surface text-on-surface-variant hover:border-primary/40 hover:bg-surface-container"
@@ -106,15 +106,15 @@ export default function ChatPreview() {
                     size={16}
                     className="mt-0.5 shrink-0 text-primary"
                   />
-                  <span className="line-clamp-2">{item.prompt}</span>
+                  <span className="min-w-0 break-words">{item.prompt}</span>
                 </button>
               ))}
             </div>
 
             {/* Source reliability note */}
-            <div className="mt-8 flex items-center gap-3 rounded-xl border border-outline-variant/50 bg-surface-container-low p-4 text-xs text-on-surface-variant">
+            <div className="mt-8 flex items-start gap-3 rounded-xl border border-outline-variant/50 bg-surface-container-low p-4 text-xs text-on-surface-variant">
               <ShieldCheck size={22} className="shrink-0 text-primary" />
-              <div>
+              <div className="min-w-0">
                 <span className="font-bold text-on-surface">
                   Repository-informed responses:{" "}
                 </span>
@@ -126,33 +126,33 @@ export default function ChatPreview() {
           </div>
 
           {/* Right Column: Chat Window Mockup (7 cols) */}
-          <div className="lg:col-span-7">
+          <div className="min-w-0 lg:col-span-7">
             <div className="flex w-full flex-col overflow-hidden rounded-2xl border border-outline-variant/60 bg-surface shadow-2xl shadow-primary/10 transition-shadow duration-500 hover:shadow-primary/20">
               {/* Chat Header */}
-              <div className="flex items-center justify-between border-b border-outline-variant/60 bg-surface-container-low px-6 py-4">
-                <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-outline-variant/60 bg-surface-container-low px-4 py-3 sm:px-6 sm:py-4">
+                <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
                   <div className="relative h-3 w-3">
                     <div className="absolute inset-0 animate-ping rounded-full bg-primary/40" />
                     <div className="relative h-3 w-3 rounded-full bg-primary" />
                   </div>
-                  <span className="text-sm font-bold tracking-wide text-primary">
+                  <span className="text-xs font-bold tracking-wide text-primary sm:text-sm">
                     MonteSkolar Copilot
                   </span>
-                  <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">
+                  <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[9px] font-bold text-primary sm:text-[10px]">
                     Repository Search
                   </span>
                 </div>
-                <div className="flex items-center gap-2 text-xs font-semibold text-on-surface-variant">
-                  <BookOpen size={15} />
+                <div className="ml-auto flex items-center gap-1.5 text-[10px] font-semibold text-on-surface-variant sm:gap-2 sm:text-xs">
+                  <BookOpen size={15} className="shrink-0" />
                   <span>Repository Connected</span>
                 </div>
               </div>
 
               {/* Chat Messages */}
-              <div className="flex flex-col gap-6 p-6 sm:p-8">
+              <div className="flex min-w-0 flex-col gap-5 p-4 sm:gap-6 sm:p-8">
                 {/* User Message */}
-                <div className="chat-msg-user flex justify-end">
-                  <div className="max-w-[28rem] rounded-2xl rounded-br-sm bg-surface-container p-4 sm:p-5">
+                <div className="chat-msg-user flex min-w-0 justify-end">
+                  <div className="min-w-0 max-w-full rounded-2xl rounded-br-sm bg-surface-container p-4 sm:max-w-[28rem] sm:p-5">
                     <p className="text-xs leading-relaxed text-on-surface sm:text-sm">
                       {current.prompt}
                     </p>
@@ -160,7 +160,7 @@ export default function ChatPreview() {
                 </div>
 
                 {/* AI Response */}
-                <div className="chat-msg-ai max-w-[36rem] rounded-2xl rounded-bl-sm bg-primary/10 border border-primary/20 p-5 sm:p-6">
+                <div className="chat-msg-ai w-full min-w-0 max-w-[36rem] rounded-2xl rounded-bl-sm border border-primary/20 bg-primary/10 p-4 sm:p-6">
                   <div className="flex flex-col gap-3">
                     <div className="flex items-center gap-2">
                       <Sparkles size={16} className="text-primary" />
@@ -179,10 +179,12 @@ export default function ChatPreview() {
                         {current.sources.map((study) => (
                           <li
                             key={study}
-                            className="flex items-center gap-2 rounded-lg bg-surface/80 p-2 text-xs font-medium text-primary shadow-xs"
+                            className="flex min-w-0 items-start gap-2 rounded-lg bg-surface/80 p-2 text-xs font-medium text-primary shadow-xs"
                           >
-                            <div className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
-                            <span className="truncate">{study}</span>
+                            <div className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+                            <span className="min-w-0 break-words leading-5">
+                              {study}
+                            </span>
                           </li>
                         ))}
                       </ul>
@@ -198,7 +200,7 @@ export default function ChatPreview() {
                   <label htmlFor="monteai-prompt" className="sr-only">
                     Ask MonteSkolar anything
                   </label>
-                  <div className="flex min-h-12 items-center justify-between gap-3 rounded-full bg-surface-container px-4 py-2 transition-shadow duration-300 focus-within:shadow-md focus-within:shadow-primary/10 sm:px-6">
+                  <div className="flex min-h-12 min-w-0 items-center justify-between gap-2 rounded-full bg-surface-container px-3 py-2 transition-shadow duration-300 focus-within:shadow-md focus-within:shadow-primary/10 sm:gap-3 sm:px-6">
                     <input
                       id="monteai-prompt"
                       name="prompt"
@@ -209,7 +211,7 @@ export default function ChatPreview() {
                     />
                     <Link
                       to="/login"
-                      className="flex h-9 shrink-0 items-center justify-center rounded-full bg-primary px-5 text-xs font-bold text-on-primary shadow-sm transition-all duration-300 hover:bg-primary-container"
+                      className="flex h-9 shrink-0 items-center justify-center rounded-full bg-primary px-3 text-xs font-bold text-on-primary shadow-sm transition-all duration-300 hover:bg-primary-container sm:px-5"
                     >
                       Launch Now
                     </Link>

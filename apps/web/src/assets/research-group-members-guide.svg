@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 607 665" fill="none">
+  <title>MonteSkolar research group members and invitation panel</title>
+  <desc>Group Alpha member list with a student invitation option highlighted by an arrow.</desc>
+  <rect width="607" height="665" fill="#FCF9F8"/>
+
+  <text x="24" y="35" fill="#1B1B1C" font-family="Arial, sans-serif" font-size="19" font-weight="700">Group Alpha — members</text>
+  <text x="24" y="58" fill="#3E4943" font-family="Arial, sans-serif" font-size="14">A research group may have up to four students, including the leader.</text>
+  <path d="M24 79h559" stroke="#EAE7E7"/>
+  <path d="m561 21 13 13m0-13-13 13" stroke="#6E7A73" stroke-width="2" stroke-linecap="round"/>
+
+  <rect x="24" y="106" width="559" height="76" rx="15" fill="#FCF9F8" stroke="#BEC9C1" stroke-width="1.5"/>
+  <text x="44" y="137" fill="#1B1B1C" font-family="Arial, sans-serif" font-size="15" font-weight="700">Test Title</text>
+  <text x="44" y="160" fill="#3E4943" font-family="Arial, sans-serif" font-size="14">Institute of Computing Studies</text>
+  <rect x="507" y="130" width="60" height="30" rx="15" fill="#EAE7E7"/>
+  <circle cx="524" cy="145" r="3.5" fill="#3E4943"/>
+  <text x="536" y="150" fill="#1B1B1C" font-family="Arial, sans-serif" font-size="13">1/4</text>
+
+  <text x="24" y="224" fill="#1B1B1C" font-family="Arial, sans-serif" font-size="15" font-weight="700">Current members</text>
+  <rect x="24" y="243" width="559" height="66" rx="15" fill="#FCF9F8" stroke="#BEC9C1" stroke-width="1.5"/>
+  <text x="44" y="272" fill="#1B1B1C" font-family="Arial, sans-serif" font-size="15" font-weight="700">Liyo P Wang</text>
+  <text x="44" y="292" fill="#3E4943" font-family="Arial, sans-serif" font-size="14">Leader — BS Information Technology</text>
+
+  <text x="24" y="350" fill="#1B1B1C" font-family="Arial, sans-serif" font-size="15" font-weight="700">Invite a student</text>
+  <text x="24" y="381" fill="#6E7A73" font-family="Arial, sans-serif" font-size="13">Search among students in BS Information Technology by name or student number.</text>
+  <rect x="24" y="399" width="559" height="43" rx="10" fill="#FCF9F8" stroke="#D8DAD6" stroke-width="1.5"/>
+  <circle cx="47" cy="420" r="6" stroke="#6E7A73" stroke-width="2"/>
+  <path d="m52 425 5 5" stroke="#6E7A73" stroke-width="2" stroke-linecap="round"/>
+  <text x="69" y="426" fill="#8A918E" font-family="Arial, sans-serif" font-size="16">Search name or student number...</text>
+
+  <rect x="24" y="455" width="559" height="65" rx="15" fill="#FCF9F8" stroke="#BEC9C1" stroke-width="1.5"/>
+  <text x="44" y="484" fill="#1B1B1C" font-family="Arial, sans-serif" font-size="15" font-weight="700">John Chrisitan D. Joyo</text>
+  <text x="44" y="504" fill="#3E4943" font-family="Arial, sans-serif" font-size="14">23-00069 — BS Information Technology</text>
+  <circle cx="493" cy="487" r="5" stroke="#6E7A73" stroke-width="1.6"/>
+  <circle cx="505" cy="489" r="4" stroke="#6E7A73" stroke-width="1.6"/>
+  <path d="M486 500c0-5 3-7 7-7s7 2 7 7m5-6c3 0 5 2 5 5" stroke="#6E7A73" stroke-width="1.6" stroke-linecap="round"/>
+  <text x="516" y="493" fill="#3E4943" font-family="Arial, sans-serif" font-size="14">Invite</text>
+
+  <path d="M351 565c37-8 73-25 122-43m0 0-5 27m5-27-28 1" stroke="#E12222" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
