@@ -12,9 +12,11 @@ namespace server.Tools
     /// Renders the proceedings form from fixture data so the layout can be eyeballed
     /// without a database or a signed-in user:
     ///
-    ///   dotnet run --project server -- --proceedings-preview [out.pdf] [--blank]
+    ///   dotnet run --project server -- --proceedings-preview [out.pdf] [--blank] [--template general|ics]
     ///
     /// --blank drops every panel comment, so Section V prints its five empty rows.
+    /// --template picks the layout: "ics" (default) is the 10-section department
+    /// form, "general" is the ITE / IBE "DEFENSE PROCEEDINGS" letter form.
     /// </summary>
     public static class ProceedingsPreviewRunner
     {
@@ -26,8 +28,9 @@ namespace server.Tools
                 ?? Path.Combine(Directory.GetCurrentDirectory(), "proceedings-preview.pdf");
 
             var blank = args.Contains("--blank", StringComparer.OrdinalIgnoreCase);
+            var template = ParseTemplate(args);
 
-            var data = BuildFixture();
+            var data = BuildFixture(template);
             var service = new ProceedingsService(
                 new FakeRepository(data),
                 new FakeAnnotationReader(BuildComments(blank)),
@@ -48,14 +51,30 @@ namespace server.Tools
             return 0;
         }
 
+        /// <summary>--template general|ics (default ics).</summary>
+        private static ProceedingsTemplate ParseTemplate(string[] args)
+        {
+            for (var i = 0; i < args.Length - 1; i++)
+            {
+                if (!args[i].Equals("--template", StringComparison.OrdinalIgnoreCase)) continue;
+                return args[i + 1].Equals("general", StringComparison.OrdinalIgnoreCase)
+                    ? ProceedingsTemplate.General
+                    : ProceedingsTemplate.Ics;
+            }
+
+            return ProceedingsTemplate.Ics;
+        }
+
         /// <summary>
         /// A group shaped like the real thing: five proponents (so Section X needs
         /// sorting), three panelists plus the adviser (four Section II rows), and a
-        /// dated schedule.
+        /// dated schedule. The template flag decides which form it is drawn with —
+        /// the same value ClassifyTemplate would pick for an ITE / IBE institute.
         /// </summary>
-        private static ProceedingsDataDto BuildFixture() => new()
+        private static ProceedingsDataDto BuildFixture(ProceedingsTemplate template) => new()
         {
             ThesisId = Guid.NewGuid(),
+            Template = template,
             WorkingTitle = "Barangay Records Management System with Automated Certificate Issuance and Analytics",
             DefenseDate = new DateOnly(2026, 10, 21),
             StartTime = new TimeOnly(10, 30),

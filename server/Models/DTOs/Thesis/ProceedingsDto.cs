@@ -1,11 +1,24 @@
 namespace server.Models.DTOs.Thesis
 {
+    // Which layout the proceedings PDF is drawn with. ICS keeps the
+    // department's 10-section form; ITE / IBE groups get the General
+    // "DEFENSE PROCEEDINGS (Final Defense)" template instead — chosen from
+    // the members' institutes (see ClassifyTemplate in ProceedingsRepository).
+    public enum ProceedingsTemplate
+    {
+        Ics = 0,
+        General = 1,
+    }
+
     // Everything the proceedings PDF needs about the thesis, its authors and
     // its defense panel — assembled from SQL by IProceedingsRepository. The
     // panelist comments themselves live in Firestore and are read separately.
     public class ProceedingsDataDto
     {
         public Guid ThesisId { get; set; }
+
+        /// <summary>Which template renders this document (set by the repository from the members' institutes).</summary>
+        public ProceedingsTemplate Template { get; set; } = ProceedingsTemplate.Ics;
 
         public string? WorkingTitle { get; set; }
 

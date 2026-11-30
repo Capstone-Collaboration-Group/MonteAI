@@ -76,15 +76,16 @@ namespace server.Services.Theses
 
         public async Task<IEnumerable<ThesisResponseDto>> GetFirst20ThesisAsync(
             string? program = null,
-            string? studentId = null)
+            ThesisCaller? caller = null)
         {
-            var result = await _thesisRepo.GetFirst20ThesisAsync(program, studentId);
+            var result = await _thesisRepo.GetFirst20ThesisAsync(program, caller);
 
             var dtos = result.Select(MapThesisToResponse).ToList();
 
             // SQL holds the Firestore doc ID (legacy rows hold raw text) — swap
             // in the actual abstract text before the client ever sees it.
             await _abstractService.ResolveAbstractsAsync(dtos);
+            await ResolveSubmitterRolesAsync(dtos);
 
             return dtos;
 
@@ -93,15 +94,16 @@ namespace server.Services.Theses
         public async Task<IReadOnlyList<ThesisResponseDto>> SearchAsync(
             string query,
             bool semantic,
-            string? studentId,
+            ThesisCaller? caller,
             CancellationToken cancellationToken = default)
         {
             if (!semantic)
             {
                 var exactMatches = await _thesisRepo.SearchCatalogAsync(
-                    query, 10, studentId, cancellationToken);
+                    query, 10, caller, cancellationToken);
                 var exactDtos = exactMatches.Select(MapThesisToResponse).ToList();
                 await _abstractService.ResolveAbstractsAsync(exactDtos);
+                await ResolveSubmitterRolesAsync(exactDtos);
                 return exactDtos;
             }
 
@@ -117,7 +119,7 @@ namespace server.Services.Theses
                 .Take(10)
                 .ToList();
             var matches = await _thesisRepo.GetThesesByIdsAsync(
-                thesisIds, studentId, cancellationToken);
+                thesisIds, caller, cancellationToken);
             var matchesById = matches.ToDictionary(thesis => thesis.Id);
             var orderedMatches = thesisIds
                 .Where(matchesById.ContainsKey)
@@ -126,7 +128,35 @@ namespace server.Services.Theses
                 .ToList();
 
             await _abstractService.ResolveAbstractsAsync(orderedMatches);
+            await ResolveSubmitterRolesAsync(orderedMatches);
             return orderedMatches;
+        }
+
+        /// <summary>
+        /// Populates ThesisResponseDto.SubmitterRole ("Student" / "Faculty" /
+        /// "Admin") with ONE batched role-table lookup per response — the badge
+        /// data must never cost a query per row.
+        /// </summary>
+        private async Task ResolveSubmitterRolesAsync(IReadOnlyCollection<ThesisResponseDto> dtos)
+        {
+            if (dtos.Count == 0) return;
+
+            var uploaderIds = dtos
+                .Select(d => d.UploadedById)
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .Distinct()
+                .ToList();
+            if (uploaderIds.Count == 0) return;
+
+            var roles = await _thesisRepo.ResolveSubmitterRolesAsync(uploaderIds);
+            foreach (var dto in dtos)
+            {
+                if (!string.IsNullOrWhiteSpace(dto.UploadedById) &&
+                    roles.TryGetValue(dto.UploadedById, out var role))
+                {
+                    dto.SubmitterRole = role;
+                }
+            }
         }
 
         private ThesisResponseDto MapThesisToResponse(Thesis thesis)
@@ -146,16 +176,25 @@ namespace server.Services.Theses
             return dto;
         }
 
-        public async Task<ThesisResponseDto?> GetByIdAsync(Guid id)
+        public async Task<ThesisResponseDto?> GetByIdAsync(Guid id, ThesisCaller? caller = null)
         {
+            // Hidden rows must look exactly like missing ones (404, no
+            // analytics row) so the registry can't be probed by id.
+            if (caller is not null && !await _thesisRepo.CanViewAsync(id, caller))
+                return null;
+
             var result = await _thesisRepo.GetThesisByIdAsync(id);
             if (result == null) return null;
 
             var dto = _mapper.Map<ThesisResponseDto>(result);
             await _abstractService.ResolveAbstractsAsync(new[] { dto });
+            await ResolveSubmitterRolesAsync(new[] { dto });
             _logger.LogInformation("Thesis with Id: {id} successfully fetched", result.Id);
             return dto;
         }
+
+        public Task<bool> CanViewAsync(Guid thesisId, ThesisCaller? caller)
+            => _thesisRepo.CanViewAsync(thesisId, caller);
 
         public async Task<ThesisResponseDto?> GetMyThesisAsync(string callerId, bool isFaculty = false)
         {
@@ -185,6 +224,7 @@ namespace server.Services.Theses
         {
             var dto = _mapper.Map<ThesisResponseDto>(thesis);
             await _abstractService.ResolveAbstractsAsync(new[] { dto });
+            await ResolveSubmitterRolesAsync(new[] { dto });
             return dto;
         }
         public async Task<ThesisResponseDto> SubmitAsync(SubmitThesisDto submitDto, string uploaderId, bool isAdmin = false, bool isFaculty = false)

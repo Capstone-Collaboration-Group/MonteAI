@@ -8,11 +8,13 @@ using server.Services.Interfaces;
 namespace server.Services.Theses
 {
     /// <summary>
-    /// Renders the department's "BSIT Capstone Project Defense Proceedings" form —
-    /// the 10-section, two-page layout of the attached template (612x936 pt pages,
-    /// ruled frame, 8.7 pt body / 11.2 pt headings). Everything the database can
-    /// supply is filled in; the rest stays exactly as the template prints it.
-    /// Section drawing lives in ProceedingsService.Sections.cs.
+    /// Renders the defense proceedings PDF. ICS groups get the department's
+    /// "BSIT Capstone Project Defense Proceedings" form — the 10-section, two-page
+    /// layout of the attached template (612x936 pt pages, ruled frame, 8.7 pt body
+    /// / 11.2 pt headings); ITE / IBE groups get the General "DEFENSE PROCEEDINGS"
+    /// letter form instead (612x792 pt, no frame — ProceedingsService.Sections.General.cs).
+    /// Everything the database can supply is filled in; the rest stays exactly as
+    /// the templates print it. Section drawing lives in ProceedingsService.Sections.cs.
     /// </summary>
     public partial class ProceedingsService : IProceedingsService
     {
@@ -65,14 +67,31 @@ namespace server.Services.Theses
 
             using var document = new PdfDocument();
 
-            var renderer = new ProceedingsRenderer(document, LoadHeaderImage());
-            try
+            if (data.Template == ProceedingsTemplate.General)
             {
-                DrawProceedings(renderer, data, rows);
+                // ITE / IBE groups get the General "DEFENSE PROCEEDINGS" form.
+                var renderer = new GeneralProceedingsRenderer(document, LoadSealImage());
+                try
+                {
+                    DrawGeneralProceedings(renderer, data, blocks);
+                }
+                finally
+                {
+                    renderer.Dispose();
+                }
             }
-            finally
+            else
             {
-                renderer.Dispose();
+                // ICS keeps the department's 10-section form.
+                var renderer = new ProceedingsRenderer(document, LoadHeaderImage());
+                try
+                {
+                    DrawProceedings(renderer, data, rows);
+                }
+                finally
+                {
+                    renderer.Dispose();
+                }
             }
 
             using var stream = new MemoryStream();
@@ -183,6 +202,29 @@ namespace server.Services.Theses
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Failed to load the proceedings header image");
+                return null;
+            }
+        }
+
+        /// <summary>The school seal the General template prints behind its header.</summary>
+        private XImage? LoadSealImage()
+        {
+            try
+            {
+                var path = Path.Combine(
+                    _environment.ContentRootPath, "assets", "images", "proceedings-seal.png");
+
+                if (!File.Exists(path))
+                {
+                    _logger.LogWarning("Proceedings seal image not found: {Path}", path);
+                    return null;
+                }
+
+                return XImage.FromFile(path);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to load the proceedings seal image");
                 return null;
             }
         }

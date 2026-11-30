@@ -52,6 +52,8 @@ function buildTheses(): ThesisResponseDto[] {
             groupId: '',
             scheduledAt: '',
             scheduledVenue: '',
+            // One fixture per badge so the desktop registry renders all three.
+            submitterRole: "Student",
         },
         {
             id: "t2",
@@ -72,6 +74,7 @@ function buildTheses(): ThesisResponseDto[] {
             groupId: '123123',
             scheduledAt: '',
             scheduledVenue: '',
+            submitterRole: "Faculty",
         },
         {
             id: "t3",
@@ -92,6 +95,7 @@ function buildTheses(): ThesisResponseDto[] {
             groupId: '',
             scheduledAt: '',
             scheduledVenue: '',
+            submitterRole: "Admin",
         },
     ];
 }
@@ -257,7 +261,10 @@ export const mockThesisService: ThesisService = {
             submittedAt: new Date().toISOString(),
             groupId: "",
             scheduledAt: new Date().toISOString(),
-            scheduledVenue: ""
+            scheduledVenue: "",
+            // The mock has no caller identity: authors + year marks an admin
+            // archival upload, everything else reads as a student submission.
+            submitterRole: autoIndexed ? "Admin" : "Student",
         } as ThesisResponseDto;
         thesesMap.set(id, newThesis);
         return newThesis;

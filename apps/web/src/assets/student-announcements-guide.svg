@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1439 656" fill="none">
+  <title>MonteSkolar announcements overview</title>
+  <desc>An announcements table with subject, category, institute, author, date, and priority columns.</desc>
+  <rect width="1439" height="656" fill="#FCF9F8"/>
+  <rect width="270" height="656" fill="#FCF9F8"/>
+  <path d="M269.5 0v656" stroke="#BEC9C1"/>
+  <circle cx="24" cy="24" r="13" fill="#E9D974" stroke="#005D41" stroke-width="2"/>
+  <circle cx="24" cy="24" r="8" stroke="#005D41" stroke-width="1.5"/>
+  <path d="m24 17 2 5 5 2-5 2-2 5-2-5-5-2 5-2 2-5Z" fill="#005D41"/>
+  <text x="51" y="30" fill="#1B1B1C" font-family="Arial, sans-serif" font-size="15" font-weight="700">MonteSkolar</text>
+  <path d="M177 19h12m-12 6h12m-12 6h12" stroke="#3E4943" stroke-width="2" stroke-linecap="round"/>
+  <path d="M224 31c0-6 1-11 6-11s6 5 6 11m-14 0h16m-11 5h7" stroke="#1B1B1C" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="244" cy="12" r="8" fill="#D92D3A"/>
+  <text x="241" y="15" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="9" font-weight="700">2</text>
+  <g fill="#3E4943" font-family="Arial, sans-serif" font-size="14">
+    <text x="18" y="76">＋ New chat</text>
+    <circle cx="25" cy="121" r="7" stroke="#3E4943" stroke-width="2"/>
+    <path d="m30 126 5 5" stroke="#3E4943" stroke-width="2"/>
+    <text x="50" y="126">Find thesis</text>
+    <rect x="18" y="146" width="15" height="18" rx="2" stroke="#3E4943" stroke-width="2"/>
+    <text x="50" y="160">Submit Thesis</text>
+  </g>
+  <rect x="5" y="196" width="244" height="40" rx="8" fill="#005D41"/>
+  <path d="M18 210 34 203v15l-16-8Zm0 0-3-6m8 9 2 7" stroke="#FFFFFF" stroke-width="2"/>
+  <text x="50" y="222" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="14" font-weight="700">Announcements</text>
+  <g fill="#3E4943" font-family="Arial, sans-serif" font-size="14">
+    <circle cx="25" cy="257" r="7" stroke="#3E4943" stroke-width="2"/>
+    <circle cx="36" cy="259" r="4" stroke="#3E4943" stroke-width="2"/>
+    <text x="50" y="263">Research Groups</text>
+    <rect x="18" y="280" width="16" height="16" rx="2" stroke="#3E4943" stroke-width="2"/>
+    <text x="50" y="294">Schedules</text>
+    <circle cx="26" cy="333" r="8" stroke="#3E4943" stroke-width="2"/>
+    <text x="50" y="338">Settings</text>
+  </g>
+  <text x="18" y="383" fill="#6E7A73" font-family="Arial, sans-serif" font-size="11" font-weight="700">RECENTS</text>
+  <g fill="#3E4943" font-family="Arial, sans-serif" font-size="13">
+    <circle cx="28" cy="423" r="9" stroke="#6E7A73" stroke-width="2"/><text x="51" y="428">recommend me stu...</text>
+    <circle cx="28" cy="468" r="9" stroke="#6E7A73" stroke-width="2"/><text x="51" y="473">can you look for stu...</text>
+    <circle cx="28" cy="513" r="9" stroke="#6E7A73" stroke-width="2"/><text x="51" y="518">what can you do?</text>
+    <circle cx="28" cy="558" r="9" stroke="#6E7A73" stroke-width="2"/><text x="51" y="563">hello</text>
+  </g>
+  <path d="M0 616h270" stroke="#BEC9C1"/>
+  <circle cx="18" cy="637" r="13" fill="#0D7856"/>
+  <text x="14" y="641" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="11" font-weight="700">L</text>
+  <text x="42" y="641" fill="#6E7A73" font-family="Arial, sans-serif" font-size="10">liyo.wang@student.pnm.edu...</text>
+
+  <rect x="303" y="33" width="1103" height="89" rx="17" fill="#FCF9F8" stroke="#E0E2DE" stroke-width="2"/>
+  <text x="322" y="67" fill="#0D7856" font-family="Arial, sans-serif" font-size="14">Announcements</text>
+  <text x="322" y="98" fill="#1B1B1C" font-family="Arial, sans-serif" font-size="25" font-weight="700">Overview</text>
+  <rect x="1051" y="56" width="337" height="43" rx="9" fill="#FCF9F8" stroke="#D8DAD6" stroke-width="1.5"/>
+  <text x="1067" y="83" fill="#8A918E" font-family="Arial, sans-serif" font-size="15">Search by subject, category, or author</text>
+
+  <rect x="303" y="149" width="1103" height="247" rx="9" fill="#FCF9F8" stroke="#D5DAD6" stroke-width="1.5"/>
+  <text x="346" y="212" fill="#1B1B1C" font-family="Arial, sans-serif" font-size="18" font-weight="700">Announcements</text>
+  <text x="346" y="237" fill="#6E7A73" font-family="Arial, sans-serif" font-size="14">Latest posts across the MonteSkolar ecosystem</text>
+  <rect x="1294" y="197" width="68" height="39" rx="7" fill="#006E00"/>
+  <text x="1310" y="222" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="14" font-weight="700">Filter</text>
+  <path d="M321 266h1066M321 319h1066" stroke="#D8DAD6"/>
+  <g fill="#6E7A73" font-family="Arial, sans-serif" font-size="11" font-weight="700">
+    <text x="347" y="296">SUBJECT</text>
+    <text x="547" y="296">CATEGORY</text>
+    <text x="746" y="296">INSTITUTE</text>
+    <text x="885" y="296">POSTED BY</text>
+    <text x="1076" y="296">DATE</text>
+    <text x="1246" y="296">PRIORITY</text>
+  </g>
+  <rect x="322" y="320" width="1064" height="58" fill="#F8F6F4"/>
+  <text x="347" y="355" fill="#1B1B1C" font-family="Arial, sans-serif" font-size="14" font-weight="700">Announcement</text>
+  <text x="547" y="355" fill="#3E4943" font-family="Arial, sans-serif" font-size="14">IT &amp; Technology</text>
+  <text x="746" y="355" fill="#3E4943" font-family="Arial, sans-serif" font-size="14">All</text>
+  <text x="885" y="355" fill="#3E4943" font-family="Arial, sans-serif" font-size="14">Juan Dela Cruz</text>
+  <text x="1076" y="355" fill="#3E4943" font-family="Arial, sans-serif" font-size="14">Oct 14, 2026</text>
+  <rect x="1246" y="338" width="82" height="23" rx="12" fill="#FFF1C2"/>
+  <text x="1260" y="354" fill="#9A6B12" font-family="Arial, sans-serif" font-size="12" font-weight="700">Important</text>
+</svg>

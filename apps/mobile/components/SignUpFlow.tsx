@@ -33,9 +33,9 @@ import StudentIdCapture from '@/components/StudentIdCapture';
 
 // ── Constants ──────────────────────────────────────────────────────
 const INSTITUTES = [
-  'Institute of Computing Studies',
-  'Institute of Teaching Education',
-  'Institute of Business and Entrepreneurship',
+  'ICS',
+  'ITE',
+  'IBE',
 ];
 
 const PROGRAMS = ['BSIT', 'BSCPE', 'BSBA-HRM', 'BSE', 'BSEd-Sci', 'BEEd-Gen', 'BECEd', 'BTLEd-ICT'];
@@ -554,11 +554,11 @@ export default function SignUpFlow({
                 />
               ) : step <= TOTAL_FORM_STEPS ? (
                 <PrimaryButton
-                  label={step === TOTAL_FORM_STEPS ? (starting ? 'Preparing Firebase account…' : pendingRegistration ? 'Resume signup' : 'Create Firebase account') : 'Next'}
+                  label={step === TOTAL_FORM_STEPS ? (starting ? 'Preparing Firebase account…' : pendingRegistration ? 'Resume signup' : 'Create account') : 'Next'}
                   onPress={() => { void handleNext(); }}
                   disabled={starting || Platform.OS !== 'android'}
                   loading={starting}
-                  accessibilityLabel={step === TOTAL_FORM_STEPS ? pendingRegistration ? 'Resume signup' : 'Create Firebase account' : 'Next'}
+                  accessibilityLabel={step === TOTAL_FORM_STEPS ? pendingRegistration ? 'Resume signup' : 'Create account' : 'Next'}
                 />
               ) : null}
               {Platform.OS !== 'android' && <Text style={[s.stepHint, { color: body }]}>Student signup requires the rebuilt native Android app. iOS and browser signup are not integrated.</Text>}

@@ -102,7 +102,7 @@ namespace server.Controllers
         }
 
         [HttpPost("create")]
-        [Authorize(Roles = "Student,Admin")]
+        [Authorize(Roles = "Student,ProgramHead,Admin")]
         public async Task<IActionResult> CreateResearchGroup([FromBody] CreateResearchGroupDto dto)
         {
             try
@@ -180,7 +180,7 @@ namespace server.Controllers
         }
 
         [HttpDelete("delete/{id}")]
-        [Authorize(Roles = "Student,Admin")]
+        [Authorize(Roles = "Student,ProgramHead,Admin")]
         public async Task<IActionResult> DeleteResearchGroup(Guid id)
         {
             try

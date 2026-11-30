@@ -116,8 +116,8 @@ export function RegistrationForm(props: RegistrationFormProps) {
           <Field label="Suffix (optional)" icon={UserRound}><Input className="h-10" name="suffix" value={form.suffix} onChange={handleChange} placeholder="Jr." maxLength={10} /></Field>
         </div>
         <Field label="Email address" icon={Mail}>
-          <Input className="h-10" type="email" name="email" value={form.email} onChange={handleChange} placeholder={form.role === "Student" ? "juan@example.com" : "juan@pnm.edu.ph"} maxLength={100} required />
-          <span className="block pb-2 text-xs text-slate-500">{form.role === "Student" ? "Personal email addresses are allowed. You must verify this email and your student ID."
+          <Input className="h-10" type="email" name="email" value={form.email} onChange={handleChange} placeholder={form.role === "Student" ? "juan@student.pnm.edu.ph or juan@gmail.com" : "juan@pnm.edu.ph"} maxLength={100} required />
+          <span className="block pb-2 text-xs text-slate-500">{form.role === "Student" ? "Enter your @student.pnm.edu.ph email addresses. Personal email is allowed but needs ID verification"
             : `Must be a ${FACULTY_EMAIL_DOMAIN} address.`}</span>
         </Field>
         <div className={`grid min-w-0 gap-4 ${form.role === "Student" ? "md:grid-cols-2" : ""}`}>

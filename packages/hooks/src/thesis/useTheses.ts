@@ -1,6 +1,7 @@
 import  { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ThesisService } from "@monteai/api";
 import type { SubmitThesisDto, UpdateThesisDto, IngestThesisDto,
+    ThesisProgram,
     CreateAnnotationDto,
     ResolveAnnotationDto,
  } from "@monteai/types";
@@ -16,10 +17,14 @@ export const thesesKeys = {
     ["theses", thesisId, "versions", versionId, "annotations"] as const,
 };
 
-export function useTheses(thesisService: ThesisService) { 
+// Catalog list. `program` (ICS / IBE / ITE) is forwarded as ?program= so the
+// SERVER does the institute filtering; null / undefined = all institutes. The
+// query key includes it so switching filters refetches, while mutations still
+// invalidate every program variant through the ["theses", ...] prefix.
+export function useTheses(thesisService: ThesisService, program?: ThesisProgram | null) {
     const query = useQuery({
-        queryKey: thesesKeys.all,
-        queryFn: () => thesisService.getTheses(),
+        queryKey: [...thesesKeys.all, program ?? "all"],
+        queryFn: () => thesisService.getTheses(program ?? undefined),
         select: (data) => (Array.isArray(data) ? data : []),
     });
 
