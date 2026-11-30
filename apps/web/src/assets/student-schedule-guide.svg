@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1397 700" fill="none">
+  <title>MonteSkolar defense schedule and defense details</title>
+  <desc>A monthly defense calendar with Group Alpha schedule details, date, time, venue, and assigned panelists.</desc>
+  <rect width="1397" height="700" fill="#FCF9F8"/>
+  <rect width="260" height="700" fill="#FCF9F8"/>
+  <path d="M259.5 0v700" stroke="#BEC9C1"/>
+  <circle cx="24" cy="24" r="13" fill="#E9D974" stroke="#005D41" stroke-width="2"/>
+  <circle cx="24" cy="24" r="8" stroke="#005D41" stroke-width="1.5"/>
+  <path d="m24 17 2 5 5 2-5 2-2 5-2-5-5-2 5-2 2-5Z" fill="#005D41"/>
+  <text x="50" y="30" fill="#1B1B1C" font-family="Arial, sans-serif" font-size="15" font-weight="700">MonteSkolar</text>
+  <path d="M177 19h12m-12 6h12m-12 6h12" stroke="#3E4943" stroke-width="2" stroke-linecap="round"/>
+  <path d="M220 31c0-6 1-11 6-11s6 5 6 11m-14 0h16m-11 5h7" stroke="#1B1B1C" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="240" cy="12" r="8" fill="#D92D3A"/>
+  <text x="237" y="15" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="9" font-weight="700">2</text>
+  <g fill="#3E4943" font-family="Arial, sans-serif" font-size="14">
+    <text x="18" y="76">＋ New chat</text>
+    <circle cx="25" cy="121" r="7" stroke="#3E4943" stroke-width="2"/>
+    <path d="m30 126 5 5" stroke="#3E4943" stroke-width="2"/>
+    <text x="50" y="126">Find thesis</text>
+    <rect x="18" y="146" width="15" height="18" rx="2" stroke="#3E4943" stroke-width="2"/>
+    <text x="50" y="160">Submit Thesis</text>
+    <path d="M18 200 34 193v15l-16-8Zm0 0-3-6m8 9 2 7" stroke="#3E4943" stroke-width="2"/>
+    <text x="50" y="205">Announcements</text>
+    <circle cx="25" cy="238" r="7" stroke="#3E4943" stroke-width="2"/>
+    <circle cx="36" cy="240" r="4" stroke="#3E4943" stroke-width="2"/>
+    <text x="50" y="244">Research Groups</text>
+  </g>
+  <rect x="5" y="263" width="235" height="41" rx="8" fill="#005D41"/>
+  <rect x="19" y="274" width="17" height="17" rx="2" stroke="#FFFFFF" stroke-width="2"/>
+  <path d="M19 280h17m-12-9v6m8-6v6" stroke="#FFFFFF" stroke-width="1.5"/>
+  <text x="50" y="289" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="14" font-weight="700">Schedules</text>
+  <circle cx="26" cy="328" r="8" stroke="#3E4943" stroke-width="2"/>
+  <text x="50" y="333" fill="#3E4943" font-family="Arial, sans-serif" font-size="14">Settings</text>
+  <text x="18" y="375" fill="#6E7A73" font-family="Arial, sans-serif" font-size="11" font-weight="700">RECENTS</text>
+  <g fill="#3E4943" font-family="Arial, sans-serif" font-size="13">
+    <circle cx="28" cy="416" r="9" stroke="#6E7A73" stroke-width="2"/>
+    <text x="51" y="421">recommend me stu...</text>
+    <circle cx="28" cy="462" r="9" stroke="#6E7A73" stroke-width="2"/>
+    <text x="51" y="467">can you look for stu...</text>
+    <circle cx="28" cy="508" r="9" stroke="#6E7A73" stroke-width="2"/>
+    <text x="51" y="513">what can you do?</text>
+    <circle cx="28" cy="554" r="9" stroke="#6E7A73" stroke-width="2"/>
+    <text x="51" y="559">hello</text>
+  </g>
+  <path d="M0 662h260" stroke="#BEC9C1"/>
+  <circle cx="17" cy="681" r="13" fill="#0D7856"/>
+  <text x="13" y="685" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="11" font-weight="700">L</text>
+  <text x="40" y="685" fill="#6E7A73" font-family="Arial, sans-serif" font-size="10">liyo.wang@student.pnm.edu...</text>
+
+  <rect x="260" width="1137" height="69" fill="#FCF9F8"/>
+  <path d="M260 68.5h1137" stroke="#BEC9C1"/>
+  <text x="284" y="40" fill="#1B1B1C" font-family="Arial, sans-serif" font-size="19">Defense Schedule</text>
+  <rect x="454" y="16" width="190" height="34" rx="8" fill="#EAE7E7"/>
+  <rect x="455" y="17" width="57" height="32" rx="7" fill="#F0EDED"/>
+  <text x="470" y="38" fill="#3E4943" font-family="Arial, sans-serif" font-size="13">Day</text>
+  <text x="524" y="38" fill="#3E4943" font-family="Arial, sans-serif" font-size="13">Week</text>
+  <rect x="574" y="17" width="69" height="32" rx="7" fill="#005D41"/>
+  <text x="590" y="38" fill="#FFFFFF" font-family="Arial, sans-serif" font-size="13" font-weight="700">Month</text>
+  <rect x="661" y="10" width="162" height="44" rx="8" fill="#FCF9F8" stroke="#D8DAD6" stroke-width="1.5"/>
+  <text x="682" y="37" fill="#3E4943" font-family="Arial, sans-serif" font-size="13">Audio-Visual Room</text>
+  <path d="m800 28 5 5 5-5" stroke="#6E7A73" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <rect x="260" y="69" width="1112" height="631" fill="#FCF9F8"/>
+  <path d="m734 107 6 6-6 6" stroke="#6E7A73" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="760" y="118" fill="#3E4943" font-family="Arial, sans-serif" font-size="17">November 2026</text>
+  <g fill="#6E7A73" font-family="Arial, sans-serif" font-size="13">
+    <text x="338" y="171">SUN</text><text x="494" y="171">MON</text><text x="650" y="171">TUE</text><text x="805" y="171">WED</text>
+    <text x="961" y="171">THU</text><text x="1117" y="171">FRI</text><text x="1272" y="171">SAT</text>
+  </g>
+  <path d="M276 140h1096M276 196h1096M276 308h1096M276 419h1096M276 531h1096M276 642h1096M276 140v560M432 140v560M588 140v560M744 140v560M900 140v560M1056 140v560M1212 140v560M1368 140v560" stroke="#BEC9C1"/>
+  <g fill="#3E4943" font-family="Arial, sans-serif" font-size="15">
+    <text x="286" y="224">1</text><text x="442" y="224">2</text><text x="598" y="224">3</text><text x="754" y="224">4</text>
+    <text x="286" y="336">8</text><text x="442" y="336">9</text><text x="598" y="336">10</text><text x="754" y="336">11</text>
+    <text x="286" y="447">15</text><text x="442" y="447">16</text><text x="598" y="447">17</text><text x="754" y="447">18</text>
+    <text x="286" y="559">22</text><text x="442" y="559">23</text><text x="598" y="559">24</text><text x="754" y="559">25</text>
+    <text x="286" y="670">29</text><text x="442" y="670">30</text>
+  </g>
+
+  <rect x="871" y="0" width="526" height="700" fill="#FCF9F8"/>
+  <path d="M871 0v700M1389 0v700" stroke="#E0E2DE"/>
+  <text x="896" y="48" fill="#1B1B1C" font-family="Arial, sans-serif" font-size="17">Defense Details</text>
+  <path d="m1334 37 12 12m0-12-12 12" stroke="#3E4943" stroke-width="2" stroke-linecap="round"/>
+
+  <rect x="897" y="90" width="462" height="162" rx="14" fill="#FFFFFF" stroke="#D5DAD6" stroke-width="1.5"/>
+  <rect x="914" y="109" width="49" height="51" rx="12" fill="#005D41"/>
+  <g stroke="#A1FDD2" stroke-width="2" stroke-linecap="round">
+    <circle cx="932" cy="127" r="5"/><circle cx="945" cy="129" r="4"/>
+    <path d="M923 145c0-6 4-9 9-9s9 3 9 9m3-8c4 0 7 3 7 7"/>
+  </g>
+  <text x="976" y="127" fill="#8A918E" font-family="Arial, sans-serif" font-size="13">GROUP IDENTITY</text>
+  <text x="976" y="152" fill="#1B1B1C" font-family="Arial, sans-serif" font-size="16" font-weight="700">Group Alpha</text>
+  <text x="914" y="200" fill="#8A918E" font-family="Arial, sans-serif" font-size="15">Research Title</text>
+  <text x="914" y="225" fill="#1B1B1C" font-family="Arial, sans-serif" font-size="15" font-weight="700">Test Title</text>
+  <text x="1135" y="200" fill="#8A918E" font-family="Arial, sans-serif" font-size="15">Group Leader</text>
+  <text x="1135" y="225" fill="#1B1B1C" font-family="Arial, sans-serif" font-size="15" font-weight="700">Liyo P. Wang</text>
+
+  <circle cx="908" cy="306" r="9" stroke="#0D7856" stroke-width="2"/>
+  <path d="M908 301v6l4 2" stroke="#0D7856" stroke-width="1.5" stroke-linecap="round"/>
+  <text x="932" y="307" fill="#8A918E" font-family="Arial, sans-serif" font-size="15">Defense Date</text>
+  <text x="932" y="335" fill="#1B1B1C" font-family="Arial, sans-serif" font-size="16" font-weight="700">Saturday, November 21, 2026</text>
+  <circle cx="908" cy="386" r="9" stroke="#0D7856" stroke-width="2"/>
+  <path d="M908 381v6l4 2" stroke="#0D7856" stroke-width="1.5" stroke-linecap="round"/>
+  <text x="932" y="387" fill="#8A918E" font-family="Arial, sans-serif" font-size="15">Time Slot</text>
+  <text x="932" y="415" fill="#1B1B1C" font-family="Arial, sans-serif" font-size="16" font-weight="700">09:00:00 – 09:30:00</text>
+  <path d="M908 448c-5 0-9 4-9 9 0 7 9 17 9 17s9-10 9-17c0-5-4-9-9-9Zm0 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" fill="#0D7856"/>
+  <text x="932" y="462" fill="#8A918E" font-family="Arial, sans-serif" font-size="15">Defense Venue</text>
+  <text x="932" y="490" fill="#1B1B1C" font-family="Arial, sans-serif" font-size="16" font-weight="700">Audio-Visual Room</text>
+  <text x="897" y="540" fill="#6E7A73" font-family="Arial, sans-serif" font-size="14">ASSIGNED PANELISTS</text>
+  <text x="1294" y="540" fill="#6E7A73" font-family="Arial, sans-serif" font-size="10">4 MEMBERS</text>
+  <text x="949" y="590" fill="#3E4943" font-family="Arial, sans-serif" font-size="15">Juan S. Dela Cruz</text>
+  <text x="949" y="644" fill="#3E4943" font-family="Arial, sans-serif" font-size="15">Assigned panelist</text>
+</svg>

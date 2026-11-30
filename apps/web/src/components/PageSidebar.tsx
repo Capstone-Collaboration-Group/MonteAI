@@ -1,16 +1,17 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Menu, X } from "lucide-react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ChevronDown, ChevronLeft, ChevronRight, Menu, X } from "lucide-react";
 import { Sidebar } from "@monteai/ui";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
 
-interface Section {
+type Section = {
   id: string;
   label: string;
   icon: React.ReactNode;
-}
+  children?: readonly Section[];
+};
 
 interface PageSidebarProps {
   sections: readonly Section[];
@@ -32,6 +33,7 @@ export function PageSidebar({
   const [activeSection, setActiveSection] = useState(sections[0]?.id ?? "");
   const [collapsed, setCollapsed] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [openSectionId, setOpenSectionId] = useState<string | null>(null);
 
   // Navbar is sticky, so its height is constant; measure it live (no hardcoded value)
   const navWrapRef = useRef<HTMLDivElement>(null);
@@ -56,7 +58,10 @@ export function PageSidebar({
   // Scroll spy: look sections up by id once children have rendered
   useEffect(() => {
     const elements = sections
-      .map((s) => document.getElementById(s.id))
+      .flatMap((section) => [
+        document.getElementById(section.id),
+        ...(section.children?.map((child) => document.getElementById(child.id)) ?? []),
+      ])
       .filter((el): el is HTMLElement => el !== null);
 
     if (elements.length === 0) return;
@@ -159,18 +164,65 @@ export function PageSidebar({
 
             <Sidebar.Nav className="flex-1 gap-0.5 overflow-y-auto">
               {sections.map((section) => (
-                <a
-                  key={section.id}
-                  href={`#${section.id}`}
-                  onClick={(e) => handleLinkClick(e, section.id)}
-                  aria-current={activeSection === section.id ? "page" : undefined}
-                >
-                  <Sidebar.Item
-                    icon={section.icon}
-                    label={section.label}
-                    active={activeSection === section.id}
-                  />
-                </a>
+                <Fragment key={section.id}>
+                  {section.children?.length ? (
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setOpenSectionId((prev) =>
+                            prev === section.id ? null : section.id
+                          )
+                        }
+                        aria-expanded={openSectionId === section.id}
+                        className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
+                      >
+                        <span className="shrink-0 [&_svg]:h-5 [&_svg]:w-5">
+                          {section.icon}
+                        </span>
+                        <span className="truncate">{section.label}</span>
+                        <ChevronDown
+                          className={`ml-auto h-5 w-5 shrink-0 transition-transform ${
+                            openSectionId === section.id ? "rotate-180" : ""
+                          }`}
+                          aria-hidden="true"
+                        />
+                      </button>
+                      {openSectionId === section.id ? (
+                        <div className="mt-0.5 ml-3 border-l border-outline-variant/60 pl-2">
+                          {section.children.map((child) => (
+                            <button
+                              key={child.id}
+                              type="button"
+                              onClick={() => {
+                                scrollToSection(child.id);
+                                setOpenSectionId(null);
+                              }}
+                              className="flex w-full items-center gap-2.5 rounded-md py-2 pl-9 pr-3 text-sm font-medium transition-colors text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface"
+                            >
+                              <span className="shrink-0 [&_svg]:h-5 [&_svg]:w-5">
+                                {child.icon}
+                              </span>
+                              <span className="truncate">{child.label}</span>
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <a
+                      href={`#${section.id}`}
+                      onClick={(e) => handleLinkClick(e, section.id)}
+                      aria-current={activeSection === section.id ? "page" : undefined}
+                    >
+                      <Sidebar.Item
+                        icon={section.icon}
+                        label={section.label}
+                        active={activeSection === section.id}
+                      />
+                    </a>
+                  )}
+                </Fragment>
               ))}
             </Sidebar.Nav>
           </Sidebar>
@@ -183,7 +235,7 @@ export function PageSidebar({
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="flex h-9 w-9 items-center justify-center rounded-md text-on-surface-variant hover:bg-surface-container-high"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-on-surface-variant hover:bg-surface-container-high"
               aria-label="Open navigation menu"
               aria-controls="page-sidebar"
             >
