@@ -2,12 +2,18 @@ import type {
     AnnotationResponseDto,
     CreateAnnotationDto,
     ResolveAnnotationDto,
+    UpdateAnnotationDto,
 } from "@monteai/types";
+import { AnnotationEditLockedError, AnnotationLimitError } from "./errors";
 import type {
     AnnotationErrorListener,
     AnnotationListener,
     AnnotationService,
 } from "./types";
+
+// Identity the mock viewer authors comments under — `currentReviewerId()`
+// reports it so the UI's "is this comment mine?" checks behave in mock mode.
+const MOCK_REVIEWER_ID = "mock-reviewer";
 
 function delay(ms: number) {
     return new Promise((resolve) => setTimeout(resolve, ms));
@@ -22,6 +28,9 @@ const listeners = new Map<string, Set<AnnotationListener>>();
 
 // Seed a few comments on t1/v2-t1 (the mock thesis PDF) so the viewer shows a
 // realistic mix of resolved and unresolved annotations across several pages.
+// They belong to OTHER panelists (mock-panelist-1…5): the mock viewer itself
+// (mock-reviewer) starts with none, so the one-comment-per-reviewer cap and the
+// inline edit flow are both demonstrable in mock mode.
 // Each `positionJson` holds rects in unscaled PDF viewport coordinates
 // (matching how the web viewer records selections) so both frontends can draw
 // the highlight overlays at any zoom level.
@@ -42,7 +51,7 @@ function seedAnnotation(
         id,
         thesisId: "t1",
         thesisVersionId: "v2-t1",
-        reviewerId: options.reviewerId ?? "mock-reviewer",
+        reviewerId: options.reviewerId ?? MOCK_REVIEWER_ID,
         comment,
         highlightedText,
         positionJson: JSON.stringify({ pageNumber, rects: [rect] }),
@@ -61,7 +70,7 @@ annotationsMap.set(annotationKey("t1", "v2-t1"), [
         { x: 72, y: 262, width: 468, height: 32 },
         "Please clarify the statement of the problem. It feels too broad.",
         "This study seeks to determine how a retrieval-augmented assistant can support thesis review and knowledge access.",
-        { isResolved: true, resolverNote: "Narrowed the scope in the latest revision.", createdAt: "2026-04-01T09:00:00.000Z" }
+        { isResolved: true, resolverNote: "Narrowed the scope in the latest revision.", reviewerId: "mock-panelist-1", createdAt: "2026-04-01T09:00:00.000Z" }
     ),
     seedAnnotation(
         "mock-ann-2",
@@ -69,7 +78,7 @@ annotationsMap.set(annotationKey("t1", "v2-t1"), [
         { x: 72, y: 114, width: 320, height: 24 },
         "The title of this chapter should match the approved format.",
         "The Problem and its Background",
-        { isResolved: false, createdAt: "2026-04-02T08:15:00.000Z" }
+        { isResolved: false, reviewerId: "mock-panelist-2", createdAt: "2026-04-02T08:15:00.000Z" }
     ),
     seedAnnotation(
         "mock-ann-3",
@@ -77,7 +86,7 @@ annotationsMap.set(annotationKey("t1", "v2-t1"), [
         { x: 72, y: 182, width: 420, height: 24 },
         "Add at least two more local studies to this section.",
         "Prior work highlights the value of indexed, searchable collections for institutional research.",
-        { isResolved: false, createdAt: "2026-04-03T14:30:00.000Z" }
+        { isResolved: false, reviewerId: "mock-panelist-3", createdAt: "2026-04-03T14:30:00.000Z" }
     ),
     seedAnnotation(
         "mock-ann-4",
@@ -85,7 +94,7 @@ annotationsMap.set(annotationKey("t1", "v2-t1"), [
         { x: 72, y: 182, width: 430, height: 24 },
         "Describe the sampling procedure in more detail.",
         "The study employs an iterative development methodology.",
-        { isResolved: false, createdAt: "2026-04-04T10:05:00.000Z" }
+        { isResolved: false, reviewerId: "mock-panelist-4", createdAt: "2026-04-04T10:05:00.000Z" }
     ),
     seedAnnotation(
         "mock-ann-5",
@@ -93,7 +102,7 @@ annotationsMap.set(annotationKey("t1", "v2-t1"), [
         { x: 72, y: 168, width: 440, height: 24 },
         "Tie the results back to your objectives.",
         "The system achieved accurate retrieval across the corpus.",
-        { isResolved: true, resolverNote: "Added a mapping table to the objectives.", createdAt: "2026-04-05T16:45:00.000Z" }
+        { isResolved: true, resolverNote: "Added a mapping table to the objectives.", reviewerId: "mock-panelist-5", createdAt: "2026-04-05T16:45:00.000Z" }
     ),
 ]);
 
@@ -122,6 +131,10 @@ function upsertIntoVersion(
 }
 
 export const mockAnnotationService: AnnotationService = {
+    currentReviewerId() {
+        return MOCK_REVIEWER_ID;
+    },
+
     async getAnnotations(thesisId, thesisVersionId) {
         await delay(150);
         return sortedCopy(
@@ -161,11 +174,22 @@ export const mockAnnotationService: AnnotationService = {
         await delay(200);
         const createdAt = new Date().toISOString();
         const authorRole = input.authorRole ?? "";
+
+        // Same rule as the live service: one comment per reviewer per version,
+        // Admins exempt. The mock viewer always authors as MOCK_REVIEWER_ID.
+        if (authorRole !== "Admin") {
+            const existing =
+                annotationsMap.get(annotationKey(thesisId, thesisVersionId)) ?? [];
+            if (existing.some((a) => a.reviewerId === MOCK_REVIEWER_ID)) {
+                throw new AnnotationLimitError();
+            }
+        }
+
         const annotation: AnnotationResponseDto = {
             id: crypto.randomUUID(),
             thesisId,
             thesisVersionId,
-            reviewerId: "mock-reviewer",
+            reviewerId: MOCK_REVIEWER_ID,
             comment: input.comment,
             highlightedText: input.highlightedText,
             positionJson: input.positionJson,
@@ -179,6 +203,37 @@ export const mockAnnotationService: AnnotationService = {
         };
         upsertIntoVersion(thesisId, thesisVersionId, annotation);
         return annotation;
+    },
+
+    async updateAnnotation(
+        thesisId,
+        thesisVersionId,
+        annotationId,
+        dto: UpdateAnnotationDto
+    ) {
+        await delay(200);
+        const key = annotationKey(thesisId, thesisVersionId);
+        const items = annotationsMap.get(key) ?? [];
+        const idx = items.findIndex((a) => a.id === annotationId);
+        if (idx === -1) throw new Error("Comment not found.");
+
+        const target = items[idx];
+        // Mirror the live lock: approved comments are frozen, except an Admin
+        // editing their own admin-authored comment.
+        const ownAdminComment =
+            target.authorRole === "Admin" &&
+            target.reviewerId === MOCK_REVIEWER_ID;
+        const isPending = target.status === "pending";
+        if (!isPending && !ownAdminComment) throw new AnnotationEditLockedError();
+
+        const updated = [...items];
+        updated[idx] = {
+            ...target,
+            comment: dto.comment,
+            editedAt: new Date().toISOString(),
+        };
+        annotationsMap.set(key, updated);
+        emit(key);
     },
 
     async resolveAnnotation(

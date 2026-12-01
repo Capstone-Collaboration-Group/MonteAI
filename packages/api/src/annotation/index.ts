@@ -11,5 +11,6 @@ export function createAnnotationService(
 }
 
 export type { AnnotationService } from "./types";
+export { AnnotationLimitError, AnnotationEditLockedError } from "./errors";
 export { LiveAnnotationService } from "./liveAnnotationService";
 export { mockAnnotationService } from "./mockAnnotationService";
