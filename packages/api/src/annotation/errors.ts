@@ -20,7 +20,7 @@ export class AnnotationLimitError extends Error {
 /**
  * Thrown by `updateAnnotation` when the target comment can no longer be edited:
  * it has been approved (published), so it's frozen for everyone except an
- * Admin editing their own admin-authored comment.
+ * approver (Admin / Program Head) editing their own comment.
  */
 export class AnnotationEditLockedError extends Error {
     constructor(

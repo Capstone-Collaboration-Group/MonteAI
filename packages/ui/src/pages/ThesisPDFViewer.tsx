@@ -67,9 +67,10 @@ const ANNOTATOR_ROLES: ViewerRole[] = [
 ];
 
 // Viewer vocabulary → the profile role stamped on the comment. The stamp
-// decides whether a comment is created "pending" (needs Admin approval) or
-// already "approved" (Admin). "adviser" is never produced by toViewerRole;
-// it's treated as a reviewer like faculty.
+// decides whether a comment is created "pending" (needs an Admin's or Program
+// Head's approval) or already "approved" (Admin, ProgramHead — both hold
+// approval powers). "adviser" is never produced by toViewerRole; it's treated
+// as a reviewer like faculty.
 const VIEWER_ROLE_TO_PROFILE_ROLE: Record<ViewerRole, string> = {
   adviser: "Faculty",
   faculty: "Faculty",
@@ -190,12 +191,13 @@ export function ThesisPDFViewerPage({
   } = useAnnotationsLive(annotationService, thesisId, activeVersionId ?? "");
 
   // ── Approval gate ─────────────────────────────────────────────────────
-  // Faculty / program-head comments are created "pending": only an Admin and
-  // the comment's own author can see them until they're approved. Everyone
-  // else (students included) sees approved comments only. The server-side
-  // proceedings reader applies the same rule so pending comments never reach
-  // the printed PDF.
-  const canApprove = effectiveRole === "admin";
+  // Faculty / program-head comments are created "pending": only an Admin or
+  // a Program Head and the comment's own author see them until they're
+  // approved. Everyone else (students included) sees approved comments only.
+  // The server-side proceedings reader applies the same rule so pending
+  // comments never reach the printed PDF.
+  const canApprove =
+    effectiveRole === "admin" || effectiveRole === "program_head";
   const annotations = allAnnotations.filter((annotation) => {
     if ((annotation.status ?? "approved") !== "pending") return true;
     if (canApprove) return true;
@@ -218,12 +220,14 @@ export function ThesisPDFViewerPage({
   const canAnnotate = ANNOTATOR_ROLES.includes(effectiveRole) && !capActive;
 
   // Newest first — the most recent own comment is the editable one, and only
-  // while it's still pending. (Admins are the exception: their comments are
-  // approved on creation, so their newest comment stays editable regardless.)
+  // while it's still pending. The approval roles (Admin / Program Head) are
+  // the exception: their own comments are approved on creation, so their
+  // newest comment stays editable after publication too — matching the
+  // service's edit lock.
   const newestOwnFirst = [...ownAnnotations].sort((a, b) =>
     b.createdAt.localeCompare(a.createdAt)
   );
-  const editableAnnotation = isAdminViewer
+  const editableAnnotation = canApprove
     ? (newestOwnFirst[0] ?? null)
     : (newestOwnFirst.find((a) => (a.status ?? "approved") === "pending") ??
       null);
@@ -267,7 +271,8 @@ export function ThesisPDFViewerPage({
         {
           thesisId,
           thesisVersionId: activeVersionId,
-          // Stamped on the document: Admin → approved, anyone else → pending.
+          // Stamped on the document: Admin / ProgramHead → approved on
+          // creation, anyone else → pending.
           input: { ...dto, authorRole: VIEWER_ROLE_TO_PROFILE_ROLE[effectiveRole] },
         },
         {

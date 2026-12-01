@@ -41,7 +41,8 @@ interface AnnotationSidebarProps {
   /**
    * The viewer's own comment that may still be edited in place — only the
    * text is replaced (the highlight stays put), and only while it's pending
-   * (admins: any of their own). Rendered with an inline Edit action.
+   * (approval roles — Admin / Program Head: any of their own). Rendered with
+   * an inline Edit action.
    */
   editableAnnotation?: AnnotationResponseDto | null;
   /** True while the in-place edit request is in flight — Save is disabled. */

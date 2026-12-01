@@ -5,6 +5,7 @@ import type {
     UpdateAnnotationDto,
 } from "@monteai/types";
 import { AnnotationEditLockedError, AnnotationLimitError } from "./errors";
+import { APPROVING_ROLES } from "./roles";
 import type {
     AnnotationErrorListener,
     AnnotationListener,
@@ -198,8 +199,9 @@ export const mockAnnotationService: AnnotationService = {
             resolvedAt: "",
             createdAt,
             authorRole: authorRole || undefined,
-            // Admin comments are approved on creation; everyone else's wait.
-            status: authorRole === "Admin" ? "approved" : "pending",
+            // Admin/ProgramHead comments are approved on creation; everyone
+            // else's wait for an approver.
+            status: APPROVING_ROLES.has(authorRole) ? "approved" : "pending",
         };
         upsertIntoVersion(thesisId, thesisVersionId, annotation);
         return annotation;
@@ -218,13 +220,14 @@ export const mockAnnotationService: AnnotationService = {
         if (idx === -1) throw new Error("Comment not found.");
 
         const target = items[idx];
-        // Mirror the live lock: approved comments are frozen, except an Admin
-        // editing their own admin-authored comment.
-        const ownAdminComment =
-            target.authorRole === "Admin" &&
+        // Mirror the live lock: approved comments are frozen, except an
+        // approver (Admin / Program Head) editing their own comment.
+        const ownApprovedAuthorComment =
+            APPROVING_ROLES.has(String(target.authorRole ?? "")) &&
             target.reviewerId === MOCK_REVIEWER_ID;
         const isPending = target.status === "pending";
-        if (!isPending && !ownAdminComment) throw new AnnotationEditLockedError();
+        if (!isPending && !ownApprovedAuthorComment)
+            throw new AnnotationEditLockedError();
 
         const updated = [...items];
         updated[idx] = {

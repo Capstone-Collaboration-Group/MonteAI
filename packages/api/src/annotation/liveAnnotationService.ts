@@ -25,6 +25,7 @@ import type {
     UpdateAnnotationDto,
 } from "@monteai/types";
 import { AnnotationEditLockedError, AnnotationLimitError } from "./errors";
+import { APPROVING_ROLES } from "./roles";
 import type {
     AnnotationErrorListener,
     AnnotationListener,
@@ -165,9 +166,9 @@ export class LiveAnnotationService implements AnnotationService {
             if (!existing.empty) throw new AnnotationLimitError();
         }
 
-        // Admin comments are their own approval; everyone else's (faculty,
-        // program heads — students can't annotate) waits for an Admin.
-        const status = authorRole === "Admin" ? "approved" : "pending";
+        // Admin and ProgramHead comments are their own approval; everyone
+        // else's (faculty — students can't annotate) waits for an approver.
+        const status = APPROVING_ROLES.has(authorRole) ? "approved" : "pending";
 
         const ref = await addDoc(
             this.annotationsCollection(thesisId, thesisVersionId),
@@ -218,12 +219,15 @@ export class LiveAnnotationService implements AnnotationService {
         const uid = this.auth.currentUser?.uid ?? "unknown";
 
         // Editing is locked the moment a comment is approved (published).
-        // Carve-out: an Admin editing their OWN admin-authored comment stays
-        // allowed, since admin comments are approved the instant they're written.
-        const ownAdminComment =
-            data.authorRole === "Admin" && data.reviewerId === uid;
+        // Carve-out: an approver (Admin / Program Head) editing their OWN
+        // comment stays allowed, since their comments are approved the
+        // instant they're written.
+        const ownApprovedAuthorComment =
+            APPROVING_ROLES.has(String(data.authorRole ?? "")) &&
+            data.reviewerId === uid;
         const isPending = data.status === "pending";
-        if (!isPending && !ownAdminComment) throw new AnnotationEditLockedError();
+        if (!isPending && !ownApprovedAuthorComment)
+            throw new AnnotationEditLockedError();
 
         await updateDoc(ref, {
             comment: dto.comment,

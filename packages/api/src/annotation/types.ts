@@ -13,9 +13,11 @@ export type AnnotationErrorListener = (error: unknown) => void;
  * persisted through the REST API / SQL database — they live only under
  * `theses/{thesisId}/versions/{thesisVersionId}/annotations` in Firestore.
  *
- * Comments carry an approval `status`: faculty/program-head comments are
- * created "pending" and only become visible to everyone (and printable in the
- * proceedings) after an Admin calls `approveAnnotation`.
+ * Comments carry an approval `status`: comments from roles WITHOUT approval
+ * power (faculty, adviser) are created "pending" and only become visible to
+ * everyone (and printable in the proceedings) after an Admin or Program Head
+ * calls `approveAnnotation`. Comments authored by an approval role (Admin,
+ * ProgramHead) are approved immediately.
  *
  * A reviewer has at most ONE comment per thesis version: `createAnnotation`
  * throws `AnnotationLimitError` for a second one (Admins exempt), and the
@@ -78,8 +80,8 @@ export interface AnnotationService {
     ): Promise<void>;
 
     /**
-     * Admin-only publication of a pending comment: stamps
-     * `status: "approved"`, the approving uid and the timestamp so every
+     * Publication of a pending comment by an approver (Admin / Program Head):
+     * stamps `status: "approved"`, the approving uid and the timestamp so every
      * subscribed viewer (and the server-side proceedings reader) picks it up.
      */
     approveAnnotation(
@@ -90,8 +92,9 @@ export interface AnnotationService {
 
     /**
      * Bulk publication of EVERY pending comment on a thesis version in one
-     * call, so an admin approves a whole thesis's comments at once instead of
-     * clicking each card. Returns how many comments were approved.
+     * call, so an approver (Admin / Program Head) publishes a whole thesis's
+     * comments at once instead of clicking each card. Returns how many
+     * comments were approved.
      */
     approveAllAnnotations(
         thesisId: string,
