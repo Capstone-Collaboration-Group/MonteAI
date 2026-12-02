@@ -440,6 +440,7 @@ try
                 "https://192.168.100.8:5173",
                 "https://monteskolar.pnm.edu.ph",
                 "https://monteai-id-verifier.azurewebsites.net",
+                "monteskolar://app",
                 // Stable, secure origin of the installed desktop app.
                 "monteskolar://app",
                 "http://192.168.100.9:8081"
