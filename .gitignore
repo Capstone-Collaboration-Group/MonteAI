@@ -543,3 +543,6 @@ opencode.jsonc
 credentials.json
 .pass.txt
 monteai-release.keystore
+
+# Sql scripts
+SQL_Scripts/*
