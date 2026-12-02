@@ -68,10 +68,11 @@ namespace server.Services.Theses
                 .ToList();
         }
 
-        // Faculty/program-head comments are created with status "pending" and
-        // only an Admin's approval publishes them — proceedings must never
-        // print an unapproved comment. Documents written before the approval
-        // workflow (no status field) are treated as approved.
+        // Comments from roles without approval power are created with status
+        // "pending" and only an Admin's or Program Head's approval publishes
+        // them — proceedings must never print an unapproved comment. Documents
+        // written before the approval workflow (no status field) are treated
+        // as approved.
         private static bool IsPending(DocumentSnapshot doc)
         {
             var data = doc.ToDictionary();

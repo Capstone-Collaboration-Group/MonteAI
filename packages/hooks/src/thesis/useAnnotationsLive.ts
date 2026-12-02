@@ -5,6 +5,7 @@ import type {
     AnnotationResponseDto,
     CreateAnnotationDto,
     ResolveAnnotationDto,
+    UpdateAnnotationDto,
 } from "@monteai/types";
 
 /**
@@ -95,6 +96,33 @@ export function useApproveAllAnnotationsLive(service: AnnotationService) {
             thesisId: string;
             thesisVersionId: string;
         }) => service.approveAllAnnotations(thesisId, thesisVersionId),
+    });
+}
+
+/**
+ * In-place edit of the author's one comment on a version (text only — the
+ * highlight anchor never moves). Rejects with `AnnotationEditLockedError`
+ * once the comment has been approved.
+ */
+export function useUpdateAnnotationLive(service: AnnotationService) {
+    return useMutation({
+        mutationFn: ({
+            thesisId,
+            thesisVersionId,
+            annotationId,
+            dto,
+        }: {
+            thesisId: string;
+            thesisVersionId: string;
+            annotationId: string;
+            dto: UpdateAnnotationDto;
+        }) =>
+            service.updateAnnotation(
+                thesisId,
+                thesisVersionId,
+                annotationId,
+                dto
+            ),
     });
 }
 
