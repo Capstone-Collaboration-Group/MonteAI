@@ -1,4 +1,5 @@
 import { useState, useCallback } from "react";
+import { AnnotationEditLockedError, AnnotationLimitError } from "@monteai/api";
 import type {
   ThesisService,
   FacultyService,
@@ -17,6 +18,7 @@ import {
   useThesisVersions,
   useAnnotationsLive,
   useCreateAnnotationLive,
+  useUpdateAnnotationLive,
   useApproveAnnotationLive,
   useApproveAllAnnotationsLive,
   useResolveAnnotationLive,
@@ -65,9 +67,10 @@ const ANNOTATOR_ROLES: ViewerRole[] = [
 ];
 
 // Viewer vocabulary → the profile role stamped on the comment. The stamp
-// decides whether a comment is created "pending" (needs Admin approval) or
-// already "approved" (Admin). "adviser" is never produced by toViewerRole;
-// it's treated as a reviewer like faculty.
+// decides whether a comment is created "pending" (needs an Admin's or Program
+// Head's approval) or already "approved" (Admin, ProgramHead — both hold
+// approval powers). "adviser" is never produced by toViewerRole; it's treated
+// as a reviewer like faculty.
 const VIEWER_ROLE_TO_PROFILE_ROLE: Record<ViewerRole, string> = {
   adviser: "Faculty",
   faculty: "Faculty",
@@ -143,7 +146,10 @@ export function ThesisPDFViewerPage({
   const [deleteCommentId, setDeleteCommentId] = useState<string | null>(null);
 
   const { user } = useAuth();
-  const currentUid = user?.uid ?? null;
+  // Ownership checks compare against the identity that authors comments — the
+  // annotation service knows it (mock mode reports its own constant uid).
+  const currentUid =
+    annotationService.currentReviewerId?.() ?? user?.uid ?? null;
 
   const { thesis } = useThesis(thesisService, thesisId);
 
@@ -160,7 +166,8 @@ export function ThesisPDFViewerPage({
   const effectiveRole: ViewerRole =
     role === "faculty" && isOwnThesis ? "student" : role;
 
-  const canAnnotate = ANNOTATOR_ROLES.includes(effectiveRole);
+  // (canAnnotate is derived further down: it also depends on whether this
+  // viewer has already left their one comment on the active version.)
 
   const { versions, latestVersion, isLoading: versionsLoading } = useThesisVersions(
     thesisService,
@@ -184,12 +191,13 @@ export function ThesisPDFViewerPage({
   } = useAnnotationsLive(annotationService, thesisId, activeVersionId ?? "");
 
   // ── Approval gate ─────────────────────────────────────────────────────
-  // Faculty / program-head comments are created "pending": only an Admin and
-  // the comment's own author can see them until they're approved. Everyone
-  // else (students included) sees approved comments only. The server-side
-  // proceedings reader applies the same rule so pending comments never reach
-  // the printed PDF.
-  const canApprove = effectiveRole === "admin";
+  // Faculty / program-head comments are created "pending": only an Admin or
+  // a Program Head and the comment's own author see them until they're
+  // approved. Everyone else (students included) sees approved comments only.
+  // The server-side proceedings reader applies the same rule so pending
+  // comments never reach the printed PDF.
+  const canApprove =
+    effectiveRole === "admin" || effectiveRole === "program_head";
   const annotations = allAnnotations.filter((annotation) => {
     if ((annotation.status ?? "approved") !== "pending") return true;
     if (canApprove) return true;
@@ -197,6 +205,32 @@ export function ThesisPDFViewerPage({
   });
   const unresolvedCount = annotations.filter((a) => !a.isResolved).length;
   const resolvedCount = annotations.length - unresolvedCount;
+
+  // ── One comment per reviewer per version ─────────────────────────────
+  // Everyone but an Admin is capped at a single comment on the active
+  // version: rather than adding a second one, they edit that comment in
+  // place from the sidebar. Admins are exempt from the cap but may still
+  // edit their own. Existing comments are grandfathered — they simply count
+  // as "already commented", and the newest one keeps being editable.
+  const ownAnnotations = currentUid
+    ? allAnnotations.filter((a) => a.reviewerId === currentUid)
+    : [];
+  const isAdminViewer = effectiveRole === "admin";
+  const capActive = !isAdminViewer && ownAnnotations.length > 0;
+  const canAnnotate = ANNOTATOR_ROLES.includes(effectiveRole) && !capActive;
+
+  // Newest first — the most recent own comment is the editable one, and only
+  // while it's still pending. The approval roles (Admin / Program Head) are
+  // the exception: their own comments are approved on creation, so their
+  // newest comment stays editable after publication too — matching the
+  // service's edit lock.
+  const newestOwnFirst = [...ownAnnotations].sort((a, b) =>
+    b.createdAt.localeCompare(a.createdAt)
+  );
+  const editableAnnotation = canApprove
+    ? (newestOwnFirst[0] ?? null)
+    : (newestOwnFirst.find((a) => (a.status ?? "approved") === "pending") ??
+      null);
 
   // ── Delete gate ───────────────────────────────────────────────────────
   // Students may only remove their own comments; anything authored by
@@ -217,6 +251,8 @@ export function ThesisPDFViewerPage({
 
   const { mutate: createAnnotation, isPending: isCreating } =
     useCreateAnnotationLive(annotationService);
+  const { mutate: updateAnnotation, isPending: isUpdatingComment } =
+    useUpdateAnnotationLive(annotationService);
   const { mutate: approveAnnotation, isPending: isApproving } =
     useApproveAnnotationLive(annotationService);
   const { mutate: approveAllAnnotations, isPending: isApprovingAll } =
@@ -231,14 +267,55 @@ export function ThesisPDFViewerPage({
   const handleAddAnnotation = useCallback(
     (dto: Omit<CreateAnnotationDto, "thesisVersionId">) => {
       if (!activeVersionId) return;
-      createAnnotation({
-        thesisId,
-        thesisVersionId: activeVersionId,
-        // Stamped on the document: Admin → approved, anyone else → pending.
-        input: { ...dto, authorRole: VIEWER_ROLE_TO_PROFILE_ROLE[effectiveRole] },
-      });
+      createAnnotation(
+        {
+          thesisId,
+          thesisVersionId: activeVersionId,
+          // Stamped on the document: Admin / ProgramHead → approved on
+          // creation, anyone else → pending.
+          input: { ...dto, authorRole: VIEWER_ROLE_TO_PROFILE_ROLE[effectiveRole] },
+        },
+        {
+          // The service rejects a second comment for the same reviewer — say
+          // so instead of showing a generic failure (this also covers a stale
+          // UI that still offered the selection popover).
+          onError: (error) =>
+            toast.error(
+              error instanceof AnnotationLimitError
+                ? error.message
+                : getApiErrorMessage(error, "Couldn't add the comment.")
+            ),
+        }
+      );
     },
     [thesisId, activeVersionId, createAnnotation, effectiveRole]
+  );
+
+  // In-place edit of the viewer's one comment: the text is replaced, the
+  // highlight anchor stays put. Locked once the comment is approved.
+  const handleUpdateAnnotation = useCallback(
+    (annotationId: string, comment: string) => {
+      if (!activeVersionId) return;
+      updateAnnotation(
+        {
+          thesisId,
+          thesisVersionId: activeVersionId,
+          annotationId,
+          dto: { comment },
+        },
+        {
+          onSuccess: () => toast.success("Comment updated."),
+          onError: (error) =>
+            toast.error(
+              error instanceof AnnotationEditLockedError ||
+                error instanceof AnnotationLimitError
+                ? error.message
+                : getApiErrorMessage(error, "Couldn't update the comment.")
+            ),
+        }
+      );
+    },
+    [thesisId, activeVersionId, updateAnnotation]
   );
 
   const handleApprove = useCallback(
@@ -407,6 +484,9 @@ export function ThesisPDFViewerPage({
         canAnnotate={canAnnotate}
         canApprove={canApprove}
         isApproving={isApproving || isApprovingAll}
+        editableAnnotation={editableAnnotation}
+        onUpdateAnnotation={handleUpdateAnnotation}
+        isUpdatingAnnotation={isUpdatingComment}
         onApprove={handleApprove}
         onApproveAll={handleApproveAll}
         canDeleteAnnotation={canDeleteAnnotation}

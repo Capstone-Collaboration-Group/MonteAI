@@ -36,6 +36,14 @@ interface ThesisPDFViewerLayoutProps {
   isCreating: boolean;
   isResolving: boolean;
   canAnnotate: boolean;
+  /**
+   * The viewer's own comment that may still be edited in place — their one
+   * pending comment (the newest one, if several). Null when there's nothing
+   * to edit; approved comments are frozen and never show an Edit action.
+   */
+  editableAnnotation?: AnnotationResponseDto | null;
+  isUpdatingAnnotation?: boolean;
+  onUpdateAnnotation?: (annotationId: string, comment: string) => void;
   /** Admin-only: shows the Approve action on pending comments. */
   canApprove?: boolean;
   isApproving?: boolean;
@@ -82,6 +90,9 @@ export function ThesisPDFViewerLayout({
   isCreating,
   isResolving,
   canAnnotate,
+  editableAnnotation = null,
+  isUpdatingAnnotation = false,
+  onUpdateAnnotation,
   canApprove = false,
   isApproving = false,
   onApprove,
@@ -295,6 +306,9 @@ export function ThesisPDFViewerLayout({
             <aside className="hidden w-80 shrink-0 overflow-y-auto border-l border-outline-variant bg-white lg:block">
               <AnnotationSidebar
                 annotations={annotations}
+                editableAnnotation={editableAnnotation}
+                isUpdating={isUpdatingAnnotation}
+                onEdit={onUpdateAnnotation}
                 unresolvedCount={unresolvedCount}
                 resolvedCount={resolvedCount}
                 isResolving={isResolving}
@@ -360,6 +374,9 @@ export function ThesisPDFViewerLayout({
             <div className="min-h-0 flex-1 overflow-y-auto">
               <AnnotationSidebar
                 annotations={annotations}
+                editableAnnotation={editableAnnotation}
+                isUpdating={isUpdatingAnnotation}
+                onEdit={onUpdateAnnotation}
                 unresolvedCount={unresolvedCount}
                 resolvedCount={resolvedCount}
                 isResolving={isResolving}

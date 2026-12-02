@@ -6,6 +6,7 @@ import {
     deleteDoc,
     doc,
     getDocs,
+    getDoc,
     getFirestore,
     onSnapshot,
     orderBy,
@@ -21,7 +22,10 @@ import type {
     AnnotationResponseDto,
     CreateAnnotationDto,
     ResolveAnnotationDto,
+    UpdateAnnotationDto,
 } from "@monteai/types";
+import { AnnotationEditLockedError, AnnotationLimitError } from "./errors";
+import { APPROVING_ROLES } from "./roles";
 import type {
     AnnotationErrorListener,
     AnnotationListener,
@@ -48,6 +52,10 @@ export class LiveAnnotationService implements AnnotationService {
             thesisVersionId,
             "annotations"
         );
+    }
+
+    currentReviewerId(): string | null {
+        return this.auth.currentUser?.uid ?? null;
     }
 
     private annotationDoc(
@@ -100,6 +108,7 @@ export class LiveAnnotationService implements AnnotationService {
             status: rawStatus === "pending" ? "pending" : "approved",
             approvedBy: data.approvedBy ?? undefined,
             approvedAt: data.approvedAt ?? undefined,
+            editedAt: data.editedAt ?? undefined,
         };
     }
 
@@ -142,9 +151,24 @@ export class LiveAnnotationService implements AnnotationService {
         const createdAt = new Date().toISOString();
         const reviewerId = this.auth.currentUser?.uid ?? "unknown";
         const authorRole = input.authorRole ?? "";
-        // Admin comments are their own approval; everyone else's (faculty,
-        // program heads — students can't annotate) waits for an Admin.
-        const status = authorRole === "Admin" ? "approved" : "pending";
+
+        // ── One comment per reviewer per version ─────────────────────────
+        // Anyone but an Admin who already commented on this version must edit
+        // that comment instead of adding a second one. Plain single-field query
+        // on reviewerId, so no composite index is needed. Admins are exempt.
+        if (authorRole !== "Admin") {
+            const existing = await getDocs(
+                query(
+                    this.annotationsCollection(thesisId, thesisVersionId),
+                    where("reviewerId", "==", reviewerId)
+                )
+            );
+            if (!existing.empty) throw new AnnotationLimitError();
+        }
+
+        // Admin and ProgramHead comments are their own approval; everyone
+        // else's (faculty — students can't annotate) waits for an approver.
+        const status = APPROVING_ROLES.has(authorRole) ? "approved" : "pending";
 
         const ref = await addDoc(
             this.annotationsCollection(thesisId, thesisVersionId),
@@ -179,6 +203,36 @@ export class LiveAnnotationService implements AnnotationService {
             authorRole: authorRole || undefined,
             status,
         };
+    }
+
+    async updateAnnotation(
+        thesisId: string,
+        thesisVersionId: string,
+        annotationId: string,
+        dto: UpdateAnnotationDto
+    ): Promise<void> {
+        const ref = this.annotationDoc(thesisId, thesisVersionId, annotationId);
+        const snap = await getDoc(ref);
+        if (!snap.exists()) throw new Error("Comment not found.");
+
+        const data = snap.data();
+        const uid = this.auth.currentUser?.uid ?? "unknown";
+
+        // Editing is locked the moment a comment is approved (published).
+        // Carve-out: an approver (Admin / Program Head) editing their OWN
+        // comment stays allowed, since their comments are approved the
+        // instant they're written.
+        const ownApprovedAuthorComment =
+            APPROVING_ROLES.has(String(data.authorRole ?? "")) &&
+            data.reviewerId === uid;
+        const isPending = data.status === "pending";
+        if (!isPending && !ownApprovedAuthorComment)
+            throw new AnnotationEditLockedError();
+
+        await updateDoc(ref, {
+            comment: dto.comment,
+            editedAt: new Date().toISOString(),
+        });
     }
 
     async resolveAnnotation(

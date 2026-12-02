@@ -9,6 +9,7 @@ import {
   ChevronUp,
   ArrowRight,
   BadgeCheck,
+  Pencil,
 } from "lucide-react";
 import type {
   AnnotationResponseDto,
@@ -37,6 +38,16 @@ interface AnnotationSidebarProps {
    * admins is theirs alone to delete, so the trash action stays hidden.
    */
   canDeleteAnnotation?: (annotation: AnnotationResponseDto) => boolean;
+  /**
+   * The viewer's own comment that may still be edited in place — only the
+   * text is replaced (the highlight stays put), and only while it's pending
+   * (approval roles — Admin / Program Head: any of their own). Rendered with
+   * an inline Edit action.
+   */
+  editableAnnotation?: AnnotationResponseDto | null;
+  /** True while the in-place edit request is in flight — Save is disabled. */
+  isUpdating?: boolean;
+  onEdit?: (annotationId: string, comment: string) => void;
   onResolve: (
     annotationId: string,
     dto: ResolveAnnotationDto
@@ -64,7 +75,10 @@ function AnnotationCard({
   canApprove = false,
   isApproving = false,
   canDelete = true,
+  isEditable = false,
+  isUpdating = false,
   onApprove,
+  onEdit,
   onResolve,
   onDelete,
   onJumpToPage,
@@ -74,7 +88,11 @@ function AnnotationCard({
   canApprove?: boolean;
   isApproving?: boolean;
   canDelete?: boolean;
+  /** This specific comment may be edited in place by the current viewer. */
+  isEditable?: boolean;
+  isUpdating?: boolean;
   onApprove?: (annotationId: string) => void;
+  onEdit?: (annotationId: string, comment: string) => void;
   onResolve: (
     annotationId: string,
     dto: ResolveAnnotationDto
@@ -84,7 +102,26 @@ function AnnotationCard({
 }) {
   const [resolverNote, setResolverNote] = useState("");
   const [showNoteInput, setShowNoteInput] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(annotation.comment);
   const pending = isPending(annotation);
+
+  const handleStartEdit = () => {
+    setDraft(annotation.comment);
+    setEditing(true);
+  };
+
+  const handleCancelEdit = () => {
+    setDraft(annotation.comment);
+    setEditing(false);
+  };
+
+  const handleSaveEdit = () => {
+    const next = draft.trim();
+    if (!next || isUpdating) return;
+    onEdit?.(annotation.id, next);
+    setEditing(false);
+  };
 
   const handleResolveToggle = () => {
     if (annotation.isResolved) {
@@ -142,10 +179,45 @@ function AnnotationCard({
         </blockquote>
       )}
 
-      {/* Comment */}
-      <p className="mb-3 min-w-0 break-words text-sm text-on-surface">
-        {annotation.comment}
-      </p>
+      {/* Comment — swaps to an inline editor while the author edits in place */}
+      {editing ? (
+        <div className="mb-3 min-w-0">
+          <textarea
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            rows={4}
+            aria-label="Edit comment"
+            className="w-full min-w-0 resize-none rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder:text-outline focus:outline-none focus:ring-1 focus:ring-primary"
+          />
+
+          <div className="mt-1.5 flex min-w-0 gap-2">
+            <button
+              type="button"
+              onClick={handleSaveEdit}
+              disabled={isUpdating || !draft.trim()}
+              className="flex-1 rounded-lg bg-primary py-1.5 text-xs font-semibold text-white transition-colors hover:bg-on-surface disabled:opacity-60"
+            >
+              {isUpdating ? "Saving…" : "Save"}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCancelEdit}
+              disabled={isUpdating}
+              className="flex-1 rounded-lg border border-outline-variant bg-white py-1.5 text-xs font-semibold text-on-surface transition-colors hover:bg-surface-container-low disabled:opacity-60"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        <p className="mb-3 min-w-0 break-words text-sm text-on-surface">
+          {annotation.comment}
+          {annotation.editedAt && (
+            <span className="ml-1 text-xs italic text-outline">edited</span>
+          )}
+        </p>
+      )}
 
       {/* Resolver note */}
       {annotation.isResolved && annotation.resolverNote && (
@@ -179,6 +251,17 @@ function AnnotationCard({
 
       {/* Actions */}
       <div className="flex min-w-0 items-center justify-between gap-2">
+        {isEditable && !editing && (
+          <button
+            type="button"
+            onClick={handleStartEdit}
+            className="flex min-w-0 items-center gap-1.5 rounded-md border border-outline-variant bg-white px-2 py-1 text-xs font-semibold text-primary transition-colors hover:bg-surface-container-low"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+            Edit
+          </button>
+        )}
+
         {canApprove && pending && (
           <button
             type="button"
@@ -236,8 +319,11 @@ export function AnnotationSidebar({
   canApprove = false,
   isApproving = false,
   canDeleteAnnotation = () => true,
+  editableAnnotation = null,
+  isUpdating = false,
   onApprove,
   onApproveAll,
+  onEdit,
   onResolve,
   onDelete,
   onJumpToPage,
@@ -309,6 +395,9 @@ export function AnnotationSidebar({
                 canApprove={canApprove}
                 isApproving={isApproving}
                 canDelete={canDeleteAnnotation(a)}
+                isEditable={editableAnnotation?.id === a.id}
+                isUpdating={isUpdating}
+                onEdit={onEdit}
                 onApprove={onApprove}
                 onResolve={onResolve}
                 onDelete={onDelete}
@@ -342,6 +431,9 @@ export function AnnotationSidebar({
                         canApprove={canApprove}
                         isApproving={isApproving}
                         canDelete={canDeleteAnnotation(a)}
+                        isEditable={editableAnnotation?.id === a.id}
+                        isUpdating={isUpdating}
+                        onEdit={onEdit}
                         onApprove={onApprove}
                         onResolve={onResolve}
                         onDelete={onDelete}

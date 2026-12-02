@@ -184,11 +184,12 @@ export interface ThesisVersion {
 }
 
 /**
- * Publication state of a comment on a thesis. Faculty/program-head comments
- * are created "pending" and only become visible to everyone (and printable in
- * the proceedings) once an Admin approves them. Admin-authored comments are
- * approved immediately; documents written before this field existed have no
- * status and are treated as "approved".
+ * Publication state of a comment on a thesis. Comments from roles without
+ * approval power (faculty, adviser) are created "pending" and only become
+ * visible to everyone (and printable in the proceedings) once an Admin or
+ * Program Head approves them. Comments authored by an approval role
+ * (Admin, ProgramHead) are approved immediately; documents written before
+ * this field existed have no status and are treated as "approved".
  */
 export type AnnotationStatus = "pending" | "approved";
 
@@ -212,6 +213,8 @@ export interface AnnotationResponseDto {
   /** Admin uid that approved the comment. */
   approvedBy?: string;
   approvedAt?: string;
+  /** Stamped whenever the author edits the comment in place. */
+  editedAt?: string;
 }
 
 export interface CreateAnnotationDto {
@@ -222,6 +225,15 @@ export interface CreateAnnotationDto {
   pageNumber: number;
   /** Author's profile role — drives the pending/approved status on create. */
   authorRole?: string;
+}
+
+/**
+ * In-place edit of the author's ONE comment on a thesis version. Only the
+ * comment text is replaced — the highlight/page anchor stays put. Editors are
+ * locked out once the comment is approved (see AnnotationService.updateAnnotation).
+ */
+export interface UpdateAnnotationDto {
+  comment: string;
 }
 
 export interface ResolveAnnotationDto { 
