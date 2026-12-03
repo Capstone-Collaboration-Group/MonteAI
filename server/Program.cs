@@ -40,6 +40,24 @@ Log.Logger = new LoggerConfiguration()
 
 try
 {
+    // PdfSharpCore has no bundled fonts, and the Linux container image ships
+    // none by default: the first `new XFont("Arial", …)` would throw
+    // "No fonts installed on this device!". Register a resolver that maps
+    // Arial to Arial on Windows / Liberation Sans in the container BEFORE any
+    // PDF code runs (PdfSharpCore refuses to swap resolvers once fonts are in
+    // use). Doing it here also covers the runner paths below
+    // (--proceedings-preview), which start before the web host builder exists.
+    var proceedingsFontResolver = ProceedingsFontResolver.Create();
+    PdfSharpCore.Fonts.GlobalFontSettings.FontResolver = proceedingsFontResolver;
+    if (proceedingsFontResolver.FontSetName is null)
+    {
+        Log.Warning("Proceedings PDF fonts unavailable — {Fonts}", proceedingsFontResolver.Describe());
+    }
+    else
+    {
+        Log.Information("Proceedings PDF fonts — {Fonts}", proceedingsFontResolver.Describe());
+    }
+
     // Prompt-validation harness — runs INSTEAD of the web host:
     //   dotnet run --project server -- --prompt-check              (live gate)
     //   dotnet run --project server -- --prompt-check --live-offline

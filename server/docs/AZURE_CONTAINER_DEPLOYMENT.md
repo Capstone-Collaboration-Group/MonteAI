@@ -26,7 +26,8 @@ From the repository root:
 The packer uses the already installed SDK only to evaluate MSBuild metadata. It
 does not restore dependencies, start the API, access a database, or invoke Docker
 or Azure. It copies an explicit allowlist: the project, Dockerfile, Docker ignore
-rules, compiled C# sources, public `appsettings.json`, and the school logo.
+rules, compiled C# sources, public `appsettings.json`, and the school images
+(logo, proceedings header, proceedings seal).
 
 Development configuration, Firebase credentials, keys, environment files, logs,
 tests, build outputs, publish profiles, and linked/outside files are excluded.

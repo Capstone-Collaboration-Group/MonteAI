@@ -73,7 +73,10 @@
   </ItemGroup>
 
 	<ItemGroup>
-  <Content Include="assets\images\cdm-logo.png">
+  <!-- The proceedings renderers load these by path from
+       ContentRootPath/assets/images, so every PNG here must be published —
+       not just the catalog logo. -->
+  <Content Include="assets\images\*.png">
     <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
   </Content>
 </ItemGroup>

@@ -86,7 +86,9 @@ function New-SyntheticMetadata {
       { "Identity": "appsettings.json" },
       { "Identity": "assets/images/cdm-logo.png" },
       { "Identity": "appsettings.Development.json", "CopyToPublishDirectory": "Never" },
-      { "Identity": "monteai-firebase-credential.json", "CopyToPublishDirectory": "Never" }
+      { "Identity": "monteai-firebase-credential.json", "CopyToPublishDirectory": "Never" },
+      { "Identity": "assets/images/proceedings-header.png" },
+      { "Identity": "assets/images/proceedings-seal.png" }
     ],
     "EmbeddedResource": [],
     "ProjectReference": [],

@@ -52,12 +52,21 @@ function Get-ContainerBuildPaths($Metadata) {
             }
             continue
         }
-        if ($relative -notin @('appsettings.json', 'assets/images/cdm-logo.png')) {
+        if ($relative -notin @(
+                'appsettings.json',
+                'assets/images/cdm-logo.png',
+                'assets/images/proceedings-header.png',
+                'assets/images/proceedings-seal.png')) {
             throw 'Context blocked: additional content requires review before cloud upload.'
         }
         $paths.Add($relative)
     }
-    foreach ($required in @('Program.cs', 'appsettings.json', 'assets/images/cdm-logo.png')) {
+    foreach ($required in @(
+            'Program.cs',
+            'appsettings.json',
+            'assets/images/cdm-logo.png',
+            'assets/images/proceedings-header.png',
+            'assets/images/proceedings-seal.png')) {
         if (-not $paths.Contains($required)) { throw 'Context blocked: a required build input is missing.' }
     }
     return @($paths | Sort-Object -Unique)
