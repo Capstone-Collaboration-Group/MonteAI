@@ -49,6 +49,7 @@ namespace server.Services.User
             faculty.TermsVersion = createDto.TermsVersion;
             faculty.TermsAcceptedAt = DateTime.UtcNow;
             faculty.CreatedAt = DateTime.UtcNow;
+            faculty.IsActive = true;
             var result = await _repo.CreateFacultyAsync(faculty);
 
             _logger.LogInformation("Created Faculty with Id: {Id}", faculty.Id);

@@ -169,7 +169,8 @@ namespace server.Services
         public async Task WriteExportZipAsync(
             IReadOnlyCollection<string> categoryKeys,
             string zipFilePath,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            BackupManifestDto? manifest = null)
         {
             var keys = NormalizeKeys(categoryKeys);
 
@@ -192,12 +193,14 @@ namespace server.Services
 
             try
             {
-                var manifest = await CreateManifestAsync(keys, cancellationToken);
+                // Reuse the caller-supplied manifest when present (scheduled runs
+                // already built one) instead of snapshotting the DB/Firestore again.
+                var manifestToWrite = manifest ?? await CreateManifestAsync(keys, cancellationToken);
 
                 await using var zipStream = File.Create(zipFilePath);
                 using var zip = new ZipArchive(zipStream, ZipArchiveMode.Create);
 
-                await AddJsonEntryAsync(zip, "manifest.json", manifest, cancellationToken);
+                await AddJsonEntryAsync(zip, "manifest.json", manifestToWrite, cancellationToken);
 
                 if (tables != null)
                     await AddJsonEntryAsync(zip, "database.json",

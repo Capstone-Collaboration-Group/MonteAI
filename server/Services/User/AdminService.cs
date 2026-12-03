@@ -39,6 +39,7 @@ namespace server.Services.User
         public async Task<bool> CreateAsync(RegisterUserDto createDto)
         {
             var admin = _mapper.Map<Admin>(createDto);
+            admin.IsActive = true;
             var result = await _repo.CreateAdminAsync(admin);
             return result;
         }
