@@ -4,6 +4,15 @@
 
 # This stage is used when running from VS in fast mode (Default for Debug configuration)
 FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS base
+# Proceedings PDFs are rendered with PdfSharpCore, which bundles no fonts.
+# Without a system font the Linux image throws "No fonts installed on this
+# device!" on the first XFont. Liberation Sans is metrically compatible with
+# Arial (the family the renderers request), so the layout stays identical.
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends fonts-liberation fontconfig \
+    && fc-cache -f \
+    && rm -rf /var/lib/apt/lists/*
 USER $APP_UID
 WORKDIR /app
 ENV ASPNETCORE_HTTP_PORTS=8080
