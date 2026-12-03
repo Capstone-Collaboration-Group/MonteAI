@@ -347,7 +347,16 @@ export const mockThesisService: ThesisService = {
         await delay(300);
         const existing = thesesMap.get(thesisId);
         if (!existing) return false;
-        thesesMap.set(thesisId, { ...existing, status } as ThesisResponseDto);
+        // Mirrors the server switch: Rejected / Revision pull the thesis out
+        // of the published index (clears the sticky Pinecone flag), Indexed
+        // sets it, every other transition leaves it alone.
+        const pineconeStatus =
+            status === "Rejected" || status === "Revision"
+                ? "None"
+                : status === "Indexed"
+                  ? "Indexed"
+                  : existing.pineconeStatus;
+        thesesMap.set(thesisId, { ...existing, status, pineconeStatus } as ThesisResponseDto);
         return true;
     },
 

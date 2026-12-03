@@ -122,10 +122,14 @@ export function ThesisPDFViewerLayout({
   const [mobileTimelineOpen, setMobileTimelineOpen] = useState(false);
   const [mobileAnnotationsOpen, setMobileAnnotationsOpen] = useState(false);
   const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
-  const isIndexed =
-    thesis?.status?.toLowerCase() === "indexed" ||
-    thesis?.pineconeStatus?.toLowerCase() === "indexed";
-  const canShowThesisWorkflow = thesis !== null && !isIndexed;
+  // Workflow UI (version selector, review comments, generate proceedings,
+  // submit-revision) hides only once moderation is done — status Approved or
+  // Indexed. This deliberately reads `status` alone: `pineconeStatus` stays
+  // "Indexed" after a later Reject / Request Revision (the server never
+  // clears it), which used to hide the panel for those statuses too.
+  const status = thesis?.status?.toLowerCase();
+  const isApprovedOrIndexed = status === "approved" || status === "indexed";
+  const canShowThesisWorkflow = thesis !== null && !isApprovedOrIndexed;
 
   const pdfViewerRef = useRef<PDFHighlightViewerHandle>(null);
 
@@ -395,7 +399,7 @@ export function ThesisPDFViewerLayout({
       )}
 
       {/* ── Delete Version Confirmation ── */}
-      {!isIndexed && (
+      {!isApprovedOrIndexed && (
         <ConfirmDialog
           open={deleteDialogOpen}
           variant="danger"
