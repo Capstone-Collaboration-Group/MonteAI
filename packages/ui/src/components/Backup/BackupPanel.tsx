@@ -35,6 +35,12 @@ export interface BackupStorage {
   save(manifest: BackupManifest): Promise<BackupHistoryEntry>;
   list(): Promise<BackupHistoryEntry[]>;
   defaultDir(): Promise<string>;
+  /**
+   * Opens the OS file explorer at a backup path/dir (main process handles the
+   * actual open via Electron `shell.openPath`). Optional so browser/mock
+   * implementations without a filesystem can omit it.
+   */
+  openDir?: (dir: string) => void | Promise<unknown>;
 }
 
 // Live-only Route B export (undefined in mock mode): streams the data zip
@@ -199,6 +205,17 @@ export function BackupPanel({ backupService, storage, exporter }: BackupPanelPro
     URL.revokeObjectURL(url);
   };
 
+  const openBackupFolder = async (dir: string) => {
+    if (!storage?.openDir) return;
+    try {
+      await storage.openDir(dir);
+      toast.success("Opened backup folder.");
+    } catch (err) {
+      console.error("Backup folder open failed:", err);
+      toast.error(getApiErrorMessage(err, "") || (err instanceof Error && err.message) || "Couldn't open the backup folder.");
+    }
+  };
+
   const startBackup = async () => {
     if (selected.size === 0 || busy) return;
     setBusy(true);
@@ -255,6 +272,8 @@ export function BackupPanel({ backupService, storage, exporter }: BackupPanelPro
   };
 
   const savedTo = lastBackup?.filePath ?? targetDir;
+  const openBackupPath = lastBackup?.filePath ?? savedTo;
+  const canOpenBackupDir = openBackupPath != null && storage?.openDir != null;
   const progressPct =
     progress && progress.totalBytes && progress.totalBytes > 0
       ? Math.min(100, Math.round((progress.transferredBytes / progress.totalBytes) * 100))
@@ -405,11 +424,24 @@ export function BackupPanel({ backupService, storage, exporter }: BackupPanelPro
                 <p className="font-medium text-primary">
                   {lastBackup ? "Manifest saved to:" : storage ? "Manifests will be saved to:" : "Manifest will be downloaded as:"}
                 </p>
-                <p className="mt-1 break-all">
-                  {lastBackup
-                    ? lastBackup.filePath
-                    : savedTo || (storage ? "Documents/MonteAI_Backups" : "Your browser's downloads folder")}
-                </p>
+                {canOpenBackupDir && openBackupPath ? (
+                  <button
+                    type="button"
+                    onClick={() => void openBackupFolder(openBackupPath)}
+                    title="Open backup folder in file explorer"
+                    className="mt-1 block break-all text-left text-sm text-on-surface-variant underline-offset-4 hover:text-primary focus:outline-none focus-visible:underline"
+                  >
+                    {lastBackup
+                      ? lastBackup.filePath
+                      : savedTo || (storage ? "Documents/MonteAI_Backups" : "Your browser's downloads folder")}
+                  </button>
+                ) : (
+                  <p className="mt-1 break-all">
+                    {lastBackup
+                      ? lastBackup.filePath
+                      : savedTo || (storage ? "Documents/MonteAI_Backups" : "Your browser's downloads folder")}
+                  </p>
+                )}
                 {lastRun?.dataZipPath && (
                   <p className="mt-1 break-all text-on-surface-variant">Data zip: {lastRun.dataZipPath}</p>
                 )}
@@ -427,7 +459,19 @@ export function BackupPanel({ backupService, storage, exporter }: BackupPanelPro
               </div>
             </div>
             <div className="flex items-center gap-2 sm:text-right">
-              <FolderOpen className="h-6 w-6 text-primary" />
+              {canOpenBackupDir && openBackupPath ? (
+                <button
+                  type="button"
+                  onClick={() => void openBackupFolder(openBackupPath)}
+                  aria-label="Open backup folder in file explorer"
+                  title="Open backup folder in file explorer"
+                  className="rounded-md p-1 text-primary transition-colors hover:bg-primary/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  <FolderOpen className="h-6 w-6" />
+                </button>
+              ) : (
+                <FolderOpen className="h-6 w-6 text-primary" />
+              )}
               <div>
                 <p className="text-on-surface-variant">Total Size (selected)</p>
                 <p className="mt-1 font-semibold text-primary">{totalSizeLabel}</p>

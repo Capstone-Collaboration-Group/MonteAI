@@ -17,6 +17,8 @@ declare global {
             list(): Promise<BackupHistoryEntry[]>;
             /** Absolute path of the local backup folder (created if missing). */
             defaultDir(): Promise<string>;
+            /** Opens the OS file explorer at the backup path (file → parent dir). */
+            openBackupDir: (dir?: string) => Promise<string>;
             /** Streams the full data copy (zip + PDFs) to disk; progress via onProgress. */
             start(request: BackupStartRequest): Promise<BackupRunResult>;
             /** Subscribes to progress events; returns an unsubscribe function. */

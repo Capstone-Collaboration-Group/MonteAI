@@ -82,11 +82,10 @@ namespace server.Controllers
                 TryDelete(tempZip);
                 return BadRequest(new { Message = ex.Message });
             }
-            catch (InvalidOperationException ex)
-            {
-                TryDelete(tempZip);
-                return BadRequest(new { Message = ex.Message });
-            }
+            // InvalidOperationException (sqlpackage / Firestore exporter
+            // failures) intentionally falls through to the generic handler below —
+            // those are server-side failures, not client errors, and must surface
+            // as 500.
             catch (Exception ex)
             {
                 TryDelete(tempZip);

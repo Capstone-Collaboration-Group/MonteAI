@@ -26,7 +26,8 @@ namespace server.Services.Interfaces
         Task WriteExportZipAsync(
             IReadOnlyCollection<string> categoryKeys,
             string zipFilePath,
-            CancellationToken cancellationToken = default);
+            CancellationToken cancellationToken = default,
+            BackupManifestDto? manifest = null);
 
         /// <summary>
         /// Server-side scheduled run: writes backup_&lt;stamp&gt;/{data.zip, files/, manifest.json}

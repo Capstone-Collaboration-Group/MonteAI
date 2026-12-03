@@ -1,4 +1,4 @@
-import { app, ipcMain } from 'electron';
+import { app, ipcMain, shell } from 'electron';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { createWriteStream, type WriteStream } from 'node:fs';
@@ -30,7 +30,12 @@ const PROGRESS_INTERVAL_MS = 200;
 const PDF_CONCURRENCY = 6;
 
 function backupsDir(): string {
-    return path.join(app.getPath('documents'), BACKUP_DIR_NAME);
+    // Dynamic backup root: honor an explicit override (env var), else use the
+    // per-user app data folder — automatically resolved per user at runtime, so
+    // each faculty / program head / admin install/user gets its own backup dir.
+    const override = process.env.MONTAI_BACKUP_DIR?.trim();
+    if (override) return override;
+    return path.join(app.getPath('userData'), BACKUP_DIR_NAME);
 }
 
 async function ensureBackupDir(): Promise<string> {
@@ -210,6 +215,18 @@ export function registerBackupHandlers(): void {
         return backupsDir();
     });
 
+    ipcMain.handle('backup:openBackupDir', async (_event, dir?: string): Promise<string> => {
+        const requested = typeof dir === 'string' ? dir.trim() : '';
+        const candidate = requested.length > 0 ? requested : await backupsDir();
+        // Accept either the backup folder itself or a specific backup file
+        // (e.g. a saved manifest); open the folder that contains it.
+        let target = candidate;
+        const stat = await fs.stat(candidate).catch(() => null);
+        if (stat && !stat.isDirectory()) target = path.dirname(candidate);
+        await shell.openPath(target);
+        return target;
+    });
+
     ipcMain.handle(
         'backup:start',
         async (event, request: BackupStartRequest): Promise<BackupRunResult> => {
@@ -333,7 +350,7 @@ export function registerBackupHandlers(): void {
                             continue;
                         }
 
-                        const destination = path.join(pdfDir, ...segments);
+                        const destination = path.join(pdfDir ?? '', ...segments);
                         try {
                             const existing = await fs.stat(destination);
                             if (existing.size === file.sizeBytes) {

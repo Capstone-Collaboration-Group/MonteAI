@@ -32,6 +32,9 @@ namespace server.Services.User
         {
             Console.WriteLine($"Id is {createDto.Id}");
             var programHead = _mapper.Map<ProgramHead>(createDto);
+            programHead.IsActive = true;
+            programHead.CreatedAt = DateTime.UtcNow;
+            programHead.UpdatedAt = DateTime.UtcNow;
             var result = await _repo.CreateProgramHeadAsync(programHead);
 
             return result;

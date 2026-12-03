@@ -9,6 +9,11 @@ export interface BackupStorage {
   save(manifest: BackupManifest): Promise<BackupHistoryEntry>;
   list(): Promise<BackupHistoryEntry[]>;
   defaultDir(): Promise<string>;
+  /**
+   * Opens the OS file explorer at a backup path/dir (handled by the Electron
+   * main process via shell.openPath). Optional — browser shells omit it.
+   */
+  openDir?: (dir: string) => void | Promise<unknown>;
 }
 
 export const backupStorage: BackupStorage | undefined =
@@ -17,5 +22,6 @@ export const backupStorage: BackupStorage | undefined =
         save: (manifest) => window.backupApi.saveManifest(manifest),
         list: () => window.backupApi.list(),
         defaultDir: () => window.backupApi.defaultDir(),
+        openDir: (dir) => window.backupApi.openBackupDir(dir),
       }
     : undefined;

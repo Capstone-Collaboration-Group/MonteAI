@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('backupApi', {
         ipcRenderer.invoke('backup:saveManifest', manifest),
     list: (): Promise<BackupHistoryEntry[]> => ipcRenderer.invoke('backup:list'),
     defaultDir: (): Promise<string> => ipcRenderer.invoke('backup:defaultDir'),
+    openBackupDir: (dir?: string): Promise<string> => ipcRenderer.invoke('backup:openBackupDir', dir),
     start: (request: BackupStartRequest): Promise<BackupRunResult> =>
         ipcRenderer.invoke('backup:start', request),
     onProgress: (callback: (progress: BackupProgress) => void): (() => void) => {
