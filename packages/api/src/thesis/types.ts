@@ -2,6 +2,7 @@ import type {
     SubmitThesisDto,
     UpdateThesisDto,
     ThesisResponseDto,
+    ThesisCountsDto,
     IngestThesisDto,
     IngestThesisResponseDto,
     AnnotationResponseDto,
@@ -24,6 +25,11 @@ export interface ThesisService {
     getMyThesis(): Promise<ThesisResponseDto | null>;
     /** @param program Optional academic-program filter (ICS / IBE / ITE); omitted/unknown returns unfiltered. */
     getTheses(program?: ThesisProgram): Promise<ThesisResponseDto[]>;
+    /**
+     * Dashboard aggregates (GET /thesis/counts) — total / awaiting review /
+     * approved or scheduled / indexed, computed over the whole catalog.
+     */
+    getThesisCounts(): Promise<ThesisCountsDto>;
     /** Searches the catalog with a fast SQL title/author match or Pinecone similarity. */
     searchTheses(query: string, mode: "exact" | "semantic"): Promise<ThesisResponseDto[]>;
     updateThesis(thesisId: string, dto: UpdateThesisDto): Promise<boolean>;

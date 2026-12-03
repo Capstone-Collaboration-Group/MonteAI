@@ -27,6 +27,13 @@ namespace server.Repositories.Interfaces
         Task<bool> CanViewAsync(Guid id, ThesisCaller? caller);
 
         /// <summary>
+        /// Aggregate status counts for the dashboard — ONE grouped query, no
+        /// thesis rows loaded. Applies the same visibility filter as the list
+        /// endpoints (null caller = internal call, unfiltered).
+        /// </summary>
+        Task<ThesisCountsDto> GetCountsAsync(ThesisCaller? caller);
+
+        /// <summary>
         /// Maps uploader ids → "Student" | "Faculty" | "Admin" for the
         /// SubmitterRole badge. Resolved at read time from the role tables;
         /// unknown ids default to "Student".

@@ -3,6 +3,7 @@ import type { ThesisService } from "./types";
 import type {
     SubmitThesisDto,
     ThesisResponseDto,
+    ThesisCountsDto,
     UpdateThesisDto,
     IngestThesisDto,
     IngestThesisResponseDto,
@@ -204,6 +205,46 @@ export const mockThesisService: ThesisService = {
         return program
             ? all.filter((t) => instituteMatchesProgram(t.institute, program))
             : all;
+    },
+
+    // Mirrors GET /thesis/counts: one pass over the in-memory rows, bucketed
+    // exactly like the server (case-insensitive, "Published" kept as the
+    // legacy alias for "Indexed" used by this fixture).
+    async getThesisCounts() {
+        await delay(200);
+        const counts: ThesisCountsDto = {
+            total: 0,
+            pending: 0,
+            underReview: 0,
+            revision: 0,
+            approved: 0,
+            scheduled: 0,
+            indexed: 0,
+            rejected: 0,
+            other: 0,
+            awaitingReview: 0,
+            approvedOrScheduled: 0,
+        };
+
+        for (const thesis of thesesMap.values()) {
+            counts.total += 1;
+            const raw = (thesis.status ?? "Pending").trim().toLowerCase();
+            const status = raw === "published" ? "indexed" : raw;
+            switch (status) {
+                case "pending": counts.pending += 1; break;
+                case "under review": counts.underReview += 1; break;
+                case "revision": counts.revision += 1; break;
+                case "approved": counts.approved += 1; break;
+                case "scheduled": counts.scheduled += 1; break;
+                case "indexed": counts.indexed += 1; break;
+                case "rejected": counts.rejected += 1; break;
+                default: counts.other += 1; break;
+            }
+        }
+
+        counts.awaitingReview = counts.pending + counts.underReview + counts.revision;
+        counts.approvedOrScheduled = counts.approved + counts.scheduled;
+        return counts;
     },
 
     async searchTheses(query, mode) {

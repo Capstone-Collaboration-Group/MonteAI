@@ -36,6 +36,21 @@ export function useTheses(thesisService: ThesisService, program?: ThesisProgram 
         // Note: Change the featuredThesis logic if you rely on a specific flag (e.g., query.data.find(t => t.isFeatured))
     };
 }
+// Dashboard aggregates (GET /thesis/counts). Separate from the catalog list so
+// the dashboard never has to download rows just to count them — the totals
+// cover the whole catalog, not the 10-row page. Lives under the ["theses", …]
+// prefix so every thesis mutation already invalidates it.
+export function useThesisCounts(thesisService: ThesisService) {
+    const query = useQuery({
+        queryKey: [...thesesKeys.all, "counts"],
+        queryFn: () => thesisService.getThesisCounts(),
+    });
+
+    return {
+        ...query,
+        counts: query.data ?? null,
+    };
+}
 export function useSubmitThesis(thesisService: ThesisService) { 
     const queryClient = useQueryClient();
     return useMutation( { 

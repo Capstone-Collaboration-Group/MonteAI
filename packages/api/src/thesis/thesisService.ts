@@ -2,6 +2,7 @@ import { type AxiosInstance } from "axios";
 import type {
     SubmitThesisDto,
     ThesisResponseDto,
+    ThesisCountsDto,
     UpdateThesisDto,
     IngestThesisDto,
     IngestThesisResponseDto,
@@ -49,6 +50,13 @@ export class LiveThesisService implements ThesisService {
         } catch (err) {
             return handle404(err, []);
         }
+    }
+    // Dashboard aggregates — the server runs one grouped query, so this never
+    // downloads the catalog just to count it. Errors rethrow (no silent zeros:
+    // a failed count must be visible, not rendered as 0).
+    async getThesisCounts(): Promise<ThesisCountsDto> {
+        const { data } = await this.client.get<ThesisCountsDto>(`/thesis/counts`);
+        return data;
     }
     async searchTheses(query: string, mode: "exact" | "semantic"): Promise<ThesisResponseDto[]> {
         const { data } = await this.client.get<ThesisResponseDto[]>(`/thesis/search`, {

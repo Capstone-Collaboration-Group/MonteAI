@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth, useMfaPendingChallenge } from '@monteai/hooks';
 import { Button, Card } from '@monteai/ui';
 import { Navigate, Outlet } from 'react-router-dom';
 import { profileService } from '../lib/authServices';
+import { isStaffEmail, STAFF_EMAIL_SIGN_OUT_MESSAGE } from '../lib/staffEmail';
 import { useDesktopSession } from './DesktopSessionContext';
 import SessionLoading from './SessionLoading';
 
@@ -13,18 +14,39 @@ export default function DesktopProtectedRoute() {
   const { user } = useAuth();
   const { pending } = useMfaPendingChallenge();
   const { signOut } = useDesktopSession();
+  // Staff-only console: a session restored from before this rule (or created
+  // outside the login gate) is torn down instead of reaching the admin pages.
+  const allowedEmail = isStaffEmail(user?.email);
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutDestination, setSignOutDestination] = useState('/');
   const profile = useQuery({
     queryKey: ['userProfile', user?.uid],
     queryFn: () => profileService.getCurrentProfile(),
-    enabled: !!user?.emailVerified && !pending,
+    enabled: !!user?.emailVerified && !pending && allowedEmail,
     retry: (attempt, error) => {
       const status = axios.isAxiosError(error) ? error.response?.status : undefined;
       return attempt < 1 && (!status || status >= 500);
     },
   });
+
+  useEffect(() => {
+    if (!user || allowedEmail) return;
+    // Best effort: a failed sign-out leaves the user on this screen, but the
+    // login gate still blocks the account from starting a new session.
+    const clearRejectedSession = async (): Promise<void> => {
+      try {
+        await signOut();
+      } catch {
+        // Ignore — nothing else to do here.
+      }
+    };
+    void clearRejectedSession();
+  }, [user, allowedEmail, signOut]);
+
+  if (user && !allowedEmail) {
+    return <SessionLoading message={STAFF_EMAIL_SIGN_OUT_MESSAGE} />;
+  }
 
   if (!user) return <Navigate to={signOutDestination} replace />;
   if (!user.emailVerified || pending) return <Navigate to="/login" replace />;

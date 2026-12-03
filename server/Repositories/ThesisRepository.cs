@@ -176,6 +176,48 @@ namespace server.Repositories
                 .AnyAsync(t => t.Id == id);
 
         /// <summary>
+        /// Dashboard aggregate: EF groups by Status and returns one row per
+        /// distinct value — no thesis entities are materialized. The buckets
+        /// are normalized case-insensitively because the Status column is free
+        /// text ("Pending", "Revision", "Indexed", … legacy "Under Review").
+        /// </summary>
+        public async Task<ThesisCountsDto> GetCountsAsync(ThesisCaller? caller)
+        {
+            var query = ApplyVisibility(_db.Theses.AsNoTracking(), caller);
+
+            var grouped = await query
+                .GroupBy(t => t.Status)
+                .Select(g => new { Status = g.Key, Count = g.Count() })
+                .ToListAsync();
+
+            var counts = new ThesisCountsDto
+            {
+                Total = grouped.Sum(item => item.Count),
+            };
+
+            foreach (var item in grouped)
+            {
+                switch ((item.Status ?? "Pending").Trim().ToLowerInvariant())
+                {
+                    case "pending": counts.Pending += item.Count; break;
+                    case "under review": counts.UnderReview += item.Count; break;
+                    case "revision": counts.Revision += item.Count; break;
+                    case "approved": counts.Approved += item.Count; break;
+                    case "scheduled": counts.Scheduled += item.Count; break;
+                    case "indexed": counts.Indexed += item.Count; break;
+                    case "rejected": counts.Rejected += item.Count; break;
+                    // Null status falls into the Pending bucket above, matching
+                    // the entity default and the client's status mapping.
+                    default: counts.Other += item.Count; break;
+                }
+            }
+
+            counts.AwaitingReview = counts.Pending + counts.UnderReview + counts.Revision;
+            counts.ApprovedOrScheduled = counts.Approved + counts.Scheduled;
+            return counts;
+        }
+
+        /// <summary>
         /// Batched submitter-role resolution for the SubmitterRole badge —
         /// "Faculty" when the uploader sits in the Faculties table, "Admin" in
         /// Admins, otherwise "Student". Faculty wins the tie so the badge always

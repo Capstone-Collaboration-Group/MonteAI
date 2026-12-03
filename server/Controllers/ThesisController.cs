@@ -109,6 +109,23 @@ namespace server.Controllers
             return isPdf ? null : "File does not appear to be a valid PDF.";
         }
 
+        // Dashboard aggregates (GET /thesis/counts): one grouped SQL query —
+        // no thesis rows are serialized. Literal route, so it never collides
+        // with GET /thesis/{id}.
+        [HttpGet("counts")]
+        public async Task<IActionResult> GetCounts()
+        {
+            var caller = ThesisCaller.FromClaims(User);
+            if (caller is null) return Unauthorized();
+
+            var counts = await _service.GetCountsAsync(caller);
+            _logger.LogInformation(
+                "Thesis counts for {Role}: {Total} total, {AwaitingReview} awaiting review, {Indexed} indexed",
+                caller.Role, counts.Total, counts.AwaitingReview, counts.Indexed);
+
+            return Ok(counts);
+        }
+
         [HttpGet]
         public async Task<IActionResult> GetFirst20Thesis([FromQuery] string? program)
         {

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useAnalyticsOverview, useTheses } from "@monteai/hooks";
+import { useAnalyticsOverview, useTheses, useThesisCounts } from "@monteai/hooks";
 import { TOP_QUERY_LIMIT } from "@monteai/api";
 import {
   ArrowRight,
@@ -33,8 +33,24 @@ const RANGE_OPTIONS = [
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const { theses: rawTheses, isLoading, isError, refetch } = useTheses(thesisService);
+  // Recent-records table only — the metric cards use the aggregate endpoint
+  // below so their numbers cover the whole catalog, not this 10-row page.
+  const {
+    theses: rawTheses,
+    isLoading: thesesLoading,
+    isError: thesesError,
+    refetch: refetchTheses,
+  } = useTheses(thesisService);
   const theses = useMemo(() => rawTheses.map(toThesisSummary), [rawTheses]);
+
+  // Dashboard totals: GET /thesis/counts runs ONE grouped SQL query server-side
+  // (total / awaiting review / approved or scheduled / indexed).
+  const {
+    counts,
+    isLoading: countsLoading,
+    isError: countsError,
+    refetch: refetchCounts,
+  } = useThesisCounts(thesisService);
 
   // Query & Activity Monitoring — rolling-window analytics (Admin only).
   const [rangeDays, setRangeDays] = useState<number>(30);
@@ -48,45 +64,37 @@ export default function Dashboard() {
   const topQueries = overview?.topQueries.slice(0, TOP_QUERY_LIMIT) ?? [];
 
   const metrics = useMemo(() => {
-    const pending = theses.filter(
-      (thesis) => thesis.status === "pending" || thesis.status === "revision",
-    ).length;
-    const approved = theses.filter(
-      (thesis) => thesis.status === "approved" || thesis.status === "scheduled",
-    ).length;
-    const indexed = theses.filter((thesis) => thesis.status === "indexed").length;
-
     return [
       {
         title: "Theses returned",
-        value: theses.length,
-        detail: "Records returned by the API",
+        value: counts?.total,
+        detail: "All records in the catalog",
         icon: FileText,
         accent: "bg-primary/10 text-primary",
       },
       {
         title: "Awaiting review",
-        value: pending,
-        detail: "Pending or revision requested",
+        value: counts?.awaitingReview,
+        detail: "Pending, under review or revision requested",
         icon: Clock3,
         accent: "bg-amber-100 text-amber-700",
       },
       {
         title: "Approved or scheduled",
-        value: approved,
-        detail: "In the returned records",
+        value: counts?.approvedOrScheduled,
+        detail: "Cleared or defense booked, not yet indexed",
         icon: BadgeCheck,
         accent: "bg-status-approved/10 text-status-approved",
       },
       {
         title: "Indexed",
-        value: indexed,
+        value: counts?.indexed,
         detail: "Available to AI retrieval",
         icon: Database,
         accent: "bg-blue-100 text-blue-700",
       },
     ];
-  }, [theses]);
+  }, [counts]);
 
   const recentTheses = useMemo(
     () =>
@@ -118,16 +126,23 @@ export default function Dashboard() {
         />
 
         <p className="text-sm text-on-surface-variant">
-          Counts reflect the thesis records currently returned by the API, not institution-wide totals.
+          Counts are institution-wide totals for every thesis record in the catalog, not just the most recent page.
         </p>
 
-        {isError ? (
+        {countsError || thesesError ? (
           <div
             role="alert"
             className="flex flex-col gap-3 rounded-xl border border-error/30 bg-error-container/40 p-4 text-sm text-on-surface sm:flex-row sm:items-center sm:justify-between"
           >
             <p>Thesis data could not be loaded. Check the server connection and try again.</p>
-            <Button type="button" variant="secondary" onClick={() => void refetch()}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                void refetchCounts();
+                void refetchTheses();
+              }}
+            >
               Retry
             </Button>
           </div>
@@ -150,7 +165,7 @@ export default function Dashboard() {
                   </span>
                 </div>
                 <h3 className="mt-6 text-3xl font-semibold text-on-surface">
-                  {isLoading ? "—" : item.value}
+                  {countsLoading || counts === null ? "—" : item.value}
                 </h3>
                 <p className="mt-1 text-sm font-medium text-on-surface">{item.title}</p>
                 <p className="mt-1 text-xs text-on-surface-variant">{item.detail}</p>
@@ -326,7 +341,7 @@ export default function Dashboard() {
             <div>
               <h3 className="text-lg font-semibold text-on-surface">Recent thesis records</h3>
               <p className="text-sm text-on-surface-variant">
-                Most recent submission dates in the records returned by the API
+                Latest submission dates from the catalog page
               </p>
             </div>
             <Button
@@ -339,11 +354,11 @@ export default function Dashboard() {
             </Button>
           </div>
 
-          {isLoading ? (
+          {thesesLoading ? (
             <p role="status" className="p-6 text-sm text-on-surface-variant">
               Loading thesis records…
             </p>
-          ) : isError ? (
+          ) : thesesError ? (
             <p className="p-6 text-sm text-on-surface-variant">
               Recent records are unavailable until the server responds.
             </p>

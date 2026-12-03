@@ -34,6 +34,13 @@ type LoginFormProps = {
     /** Revokes the Firebase session when the user cancels the code step. */
     onCancel?: () => void;
   };
+  /**
+   * Optional pre-sign-in gate. Return an inline error message to block the
+   * attempt, or null to allow it. Runs before Firebase authentication and the
+   * MFA challenge, so rejected addresses never create a session (the desktop
+   * console uses this to stay staff-only).
+   */
+  validateEmail?: (email: string) => string | null;
 };
 
 const RESEND_COOLDOWN_SECONDS = 60;
@@ -66,6 +73,7 @@ export function LoginForm({
   onSuccess,
   onResumeRegistration,
   mfa,
+  validateEmail,
 }: LoginFormProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -100,6 +108,14 @@ export function LoginForm({
     e.preventDefault();
     setError(null);
     setNotice(null);
+
+    // Gate before Firebase/MFA so a rejected address never gets a session.
+    const gateError = validateEmail?.(email);
+    if (gateError) {
+      setError(gateError);
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {

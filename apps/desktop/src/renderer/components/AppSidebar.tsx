@@ -6,7 +6,9 @@ import {
 } from "react-router-dom";
 import {
   LayoutDashboard,
-  Users,
+  Gavel,
+  GraduationCap,
+  UsersRound,
   FileText,
   Calendar,
   LogOut,
@@ -133,7 +135,7 @@ export default function AppSidebar({ collapsed, onToggleCollapsed }: AppSidebarP
         <NavLink to="/panelist">
           {({ isActive }) => (
             <Sidebar.Item
-              icon={<Users className="h-4 w-4" />}
+              icon={<Gavel className="h-4 w-4" />}
               label="Panelist"
               active={isActive}
             />
@@ -142,7 +144,7 @@ export default function AppSidebar({ collapsed, onToggleCollapsed }: AppSidebarP
         <NavLink to="/faculty">
           {({ isActive }) => (
             <Sidebar.Item
-              icon={<Users className="h-4 w-4" />}
+              icon={<GraduationCap className="h-4 w-4" />}
               label="Faculty"
               active={isActive}
             />
@@ -151,7 +153,7 @@ export default function AppSidebar({ collapsed, onToggleCollapsed }: AppSidebarP
         <NavLink to="/research-groups">
           {({ isActive }) => (
             <Sidebar.Item
-              icon={<Users className="h-4 w-4" />}
+              icon={<UsersRound className="h-4 w-4" />}
               label="Research Groups"
               active={isActive}
             />

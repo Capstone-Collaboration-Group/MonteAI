@@ -56,6 +56,29 @@ export interface ThesisCatalogCounts {
   archived: number;
 }
 
+/**
+ * Aggregate counts from GET /thesis/counts — computed with ONE grouped SQL
+ * query, so totals cover the whole catalog instead of the 10-row list page.
+ * Visibility matches the list endpoints: an Admin sees institution-wide
+ * numbers, everyone else only the rows they may open.
+ */
+export interface ThesisCountsDto {
+  total: number;
+  pending: number;
+  underReview: number;
+  revision: number;
+  approved: number;
+  scheduled: number;
+  indexed: number;
+  rejected: number;
+  /** Any stored status the API does not recognize. */
+  other: number;
+  /** Pending + under review + revision — still needs a staff decision. */
+  awaitingReview: number;
+  /** Approved + scheduled — cleared/booked, not yet indexed. */
+  approvedOrScheduled: number;
+}
+
 
 
 export type ThesisStatus = "pending" | "approved" | "scheduled" | "rejected" | "revision" | "indexed";
