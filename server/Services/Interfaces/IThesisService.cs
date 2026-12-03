@@ -24,6 +24,12 @@ namespace server.Services.Interfaces
         Task<ThesisResponseDto?> GetByIdAsync(Guid id, ThesisCaller? caller = null);
 
         /// <summary>
+        /// Dashboard aggregate counts (total / awaiting review / approved or
+        /// scheduled / indexed …) — one grouped SQL query, no thesis rows.
+        /// </summary>
+        Task<ThesisCountsDto> GetCountsAsync(ThesisCaller? caller);
+
+        /// <summary>
         /// Single-thesis form of the shared visibility filter — gate versions /
         /// download-url endpoints on it so hidden theses can't be probed by id.
         /// </summary>

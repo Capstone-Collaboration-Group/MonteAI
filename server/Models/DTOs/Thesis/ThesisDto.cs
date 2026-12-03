@@ -94,6 +94,42 @@ namespace server.Models.DTOs.Thesis
 
     }
 
+    // ── Catalog counts (GET /thesis/counts) ──────────────────────────────────
+    // ONE grouped query over the Theses table: no thesis rows travel to the
+    // client, so the dashboard can show institution-wide totals instead of the
+    // 10-row catalog page. Visibility matches the list/search endpoints — an
+    // Admin sees every row, everyone else sees only what they may open.
+    public class ThesisCountsDto
+    {
+        /// <summary>Every visible record, regardless of status.</summary>
+        public int Total { get; set; }
+
+        // Per-status tallies (statuses are normalized case-insensitively
+        // server-side, so legacy casing never splits a bucket).
+        public int Pending { get; set; }
+        public int UnderReview { get; set; }
+        public int Revision { get; set; }
+        public int Approved { get; set; }
+        public int Scheduled { get; set; }
+        public int Indexed { get; set; }
+        public int Rejected { get; set; }
+
+        /// <summary>Any stored status this endpoint does not recognize.</summary>
+        public int Other { get; set; }
+
+        /// <summary>
+        /// Records still waiting on a staff decision:
+        /// Pending + Under Review + Revision.
+        /// </summary>
+        public int AwaitingReview { get; set; }
+
+        /// <summary>
+        /// Approved + Scheduled: cleared for defense / defense booked, but not
+        /// yet in the vector store.
+        /// </summary>
+        public int ApprovedOrScheduled { get; set; }
+    }
+
     // ── Metadata-only ingestion (POST /thesis/ingest) ────────────────────────
     // Approve/reindex sends ONLY the thesis id. The server resolves title,
     // authors, year and abstract from SQL/Firestore/research-group data and

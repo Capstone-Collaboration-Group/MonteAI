@@ -196,6 +196,9 @@ namespace server.Services.Theses
         public Task<bool> CanViewAsync(Guid thesisId, ThesisCaller? caller)
             => _thesisRepo.CanViewAsync(thesisId, caller);
 
+        public Task<ThesisCountsDto> GetCountsAsync(ThesisCaller? caller)
+            => _thesisRepo.GetCountsAsync(caller);
+
         public async Task<ThesisResponseDto?> GetMyThesisAsync(string callerId, bool isFaculty = false)
         {
             // Students: the thesis owned by their research group.

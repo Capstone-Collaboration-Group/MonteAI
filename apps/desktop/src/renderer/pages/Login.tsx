@@ -6,6 +6,7 @@ import { LoginForm, LeftPanel, Modal, Card, MfaVerifyStep } from "@monteai/ui";
 import { auth } from "../lib/firebaseServices";
 import { MfaLoginFlowGate } from "@monteai/hooks";
 import { anonymousMfaService } from "../lib/mfaService";
+import { validateStaffEmail } from "../lib/staffEmail";
 
 export default function Login() {
   const navigate = useNavigate();
@@ -57,6 +58,7 @@ export default function Login() {
               </MfaLoginFlowGate>
               <LoginForm
                 auth={auth}
+                validateEmail={validateStaffEmail}
                 mfa={{ challenge: (idToken) => anonymousMfaService.challenge(idToken) }}
                 onSuccess={() => navigate("/dashboard", { replace: true })}
                 onResumeRegistration={() => navigate("/register")}
