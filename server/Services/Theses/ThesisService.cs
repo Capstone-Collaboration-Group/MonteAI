@@ -621,9 +621,42 @@ namespace server.Services.Theses
             var dto = _mapper.Map<ThesisEntity>(updateStatusDto);
 
             var result = await _thesisRepo.UpdateStatusAsync(id, dto);
+            if (!result) return false;
+
+            // Reject / Revision pull the thesis out of the published index:
+            // the repository switch clears PineconeStatus, and the vectors
+            // must go too — semantic_search queries Pinecone with no SQL
+            // status filter, so a surviving vector would keep surfacing the
+            // thesis in chat. Best-effort (same posture as the post-edit
+            // refresh): moderation must not fail on a Pinecone outage;
+            // re-approving re-ingests the vectors and --reingest-all sweeps
+            // anything a failed purge left behind.
+            if (IsUnpublishing(dto.Status))
+            {
+                try
+                {
+                    await _pineconeService.DeleteThesisVectorsAsync(id);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(
+                        ex,
+                        "Vector purge failed for thesis {ThesisId} after status change to {Status} — semantic_search may still return it",
+                        id,
+                        dto.Status);
+                }
+            }
 
             return result;
         }
+
+        /// <summary>
+        /// Statuses that take a thesis back out of the published index
+        /// (mirror of the PineconeStatus reset in ThesisRepository).
+        /// </summary>
+        private static bool IsUnpublishing(string? status) =>
+            string.Equals(status, "Rejected", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(status, "Revision", StringComparison.OrdinalIgnoreCase);
         public async Task<bool> DeleteAsync(Guid id)
         {
             // Side-data references (blob URLs, version ids for Firestore) must be

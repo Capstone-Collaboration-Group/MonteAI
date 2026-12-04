@@ -370,6 +370,16 @@ namespace server.Repositories
                     break;
                 case "Rejected":
                     existing.RejectedAt = DateTime.UtcNow;
+                    // Rejected/Revision pull the thesis back out of the
+                    // published index — clear the sticky flag (never reset
+                    // before this) so catalog visibility, keyword search and
+                    // the chat agent stop treating it as indexed. IndexedAt
+                    // stays as the historical "was published at" stamp, and
+                    // re-approving re-ingests and re-stamps the flag.
+                    existing.PineconeStatus = "None";
+                    break;
+                case "Revision":
+                    existing.PineconeStatus = "None";
                     break;
                 case "Indexed":
                     existing.IndexedAt = DateTime.UtcNow;
