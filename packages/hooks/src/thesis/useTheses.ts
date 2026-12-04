@@ -1,4 +1,4 @@
-import  { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import  { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import type { ThesisService } from "@monteai/api";
 import type { SubmitThesisDto, UpdateThesisDto, IngestThesisDto,
     ThesisProgram,
@@ -26,6 +26,10 @@ export function useTheses(thesisService: ThesisService, program?: ThesisProgram 
         queryKey: [...thesesKeys.all, program ?? "all"],
         queryFn: () => thesisService.getTheses(program ?? undefined),
         select: (data) => (Array.isArray(data) ? data : []),
+        // Keep the previous institute's rows on screen while the next
+        // program's query loads — the catalog never flashes a full-page
+        // skeleton mid-switch, so its filter/search state never unmounts.
+        placeholderData: keepPreviousData,
     });
 
     // Return everything from the query, plus your custom properties
