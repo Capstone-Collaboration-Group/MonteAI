@@ -4,6 +4,7 @@ import { scheduleService } from "../lib/scheduleService";
 import { facultyService } from "../lib/facultyService";
 import { programHeadService } from "../lib/programHeadService";
 import { adminService } from "../lib/adminService";
+import { panelistScheduleService } from "../lib/panelistScheduleService";
 import { profileService } from "../lib/authServices";
 
 export default function Schedule() {
@@ -21,6 +22,7 @@ export default function Schedule() {
       facultyService={facultyService}
       programHeadService={programHeadService}
       adminService={adminService}
+      panelistScheduleService={panelistScheduleService}
     />
   );
 }

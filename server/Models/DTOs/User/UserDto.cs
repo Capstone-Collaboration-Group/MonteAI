@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace server.Models.DTOs.User
 {
@@ -70,6 +70,54 @@ namespace server.Models.DTOs.User
     }
 
 
+
+    // ── Staff-provisioned account creation (Admin / ProgramHead) ───────
+    // Used by POST /auth/accounts. The password is handed to Firebase Admin
+    // and is never stored in the application database.
+    public class CreateManagedAccountDto
+    {
+        [Required]
+        [MaxLength(50)]
+        public string FirstName { get; set; } = null!;
+
+        public char? MiddleInitial { get; set; }
+
+        [Required]
+        [MaxLength(50)]
+        public string LastName { get; set; } = null!;
+
+        [MaxLength(10)]
+        public string? Suffix { get; set; }
+
+        [Required]
+        [EmailAddress]
+        [MaxLength(100)]
+        public string Email { get; set; } = null!;
+
+        [Required]
+        [MinLength(8, ErrorMessage = "Password must be at least 8 characters.")]
+        [MaxLength(128)]
+        public string Password { get; set; } = null!;
+
+        // "Faculty" | "Panelist" | "Guest"
+        [Required]
+        [MaxLength(20)]
+        public string Role { get; set; } = null!;
+
+        // ICS | IBE | ITE. Required for Faculty/Panelist, omitted for Guest.
+        [MaxLength(100)]
+        public string? Institute { get; set; }
+
+        public bool PrivacyNoticeAccepted { get; set; }
+
+        [MaxLength(32)]
+        public string? PrivacyNoticeVersion { get; set; }
+
+        public bool TermsAccepted { get; set; }
+
+        [MaxLength(32)]
+        public string? TermsVersion { get; set; }
+    }
 
     public class UpdateUserDto
     {

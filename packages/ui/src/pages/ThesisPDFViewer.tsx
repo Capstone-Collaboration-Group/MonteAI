@@ -7,6 +7,7 @@ import type {
   AdminService,
   ScheduleService,
   AnnotationService,
+  PanelistScheduleService,
 } from "@monteai/api";
 import type {
   AnnotationResponseDto,
@@ -47,6 +48,8 @@ interface ThesisPDFViewerProps {
   programHeadService: ProgramHeadService;
   adminService: AdminService;
   scheduleService: ScheduleService;
+  /** Preferred panelist-pool source — includes managed Panelist/Guest accounts. */
+  panelistScheduleService?: PanelistScheduleService;
   role?: ViewerRole;
   /** Signed-in student holds the "Leader" position in their own group. */
   isGroupLeader?: boolean;
@@ -132,6 +135,7 @@ export function ThesisPDFViewerPage({
   programHeadService,
   adminService,
   scheduleService,
+  panelistScheduleService,
   role = "student",
   isGroupLeader = false,
   currentGroupId = null,
@@ -461,7 +465,9 @@ export function ThesisPDFViewerPage({
   const { data: panelistPool } = usePanelistPool(
     facultyService,
     programHeadService,
-    adminService
+    adminService,
+    true,
+    panelistScheduleService,
   );
   const { mutateAsync: createSchedule } = useCreateSchedule(scheduleService);
   const scheduledBy = user?.displayName ?? user?.email ?? "";

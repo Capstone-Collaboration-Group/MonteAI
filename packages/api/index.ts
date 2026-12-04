@@ -6,11 +6,12 @@ export * from "./src/analytics"
 export * from "./src/client";
 export * from "./src/auth/tokenStorage";
 export * from "./src/otp";
-export * from "./src/schedule";  
+export * from "./src/schedule";
 export * from "./src/panelist-schedule";
 export * from "./src/research-group";
 export * from "./src/program-head";
 export * from "./src/faculty";
+export * from "./src/account";
 export * from "./src/submission";
 export * from "./src/thesis";
 export * from "./src/chat";

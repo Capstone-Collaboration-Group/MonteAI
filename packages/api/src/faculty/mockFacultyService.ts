@@ -6,6 +6,7 @@ import type {
   CreateFacultyDto,
   UpdateFacultyDto,
 } from "@monteai/types";
+import { mockManagedAccounts } from "../account/mockAccountService";
 
 function delay(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -76,12 +77,45 @@ buildSeed().forEach((faculty) => facultiesMap.set(faculty.id, faculty));
 export const mockFacultyService: FacultyService = {
   async getFaculties() {
     await delay(300);
-    return Array.from(facultiesMap.values());
+    const managedFaculty = mockManagedAccounts
+      .filter((account) => account.role === "Faculty")
+      .map<FacultyResponseDto>((account) => ({
+        id: account.id,
+        email: account.email,
+        firstName: account.firstName,
+        middleInitial: account.middleInitial ?? undefined,
+        lastName: account.lastName,
+        suffix: account.suffix ?? undefined,
+        role: account.role,
+        isActive: account.isActive ?? true,
+        institute: account.institute ?? "",
+        createdAt: account.createdAt,
+        updatedAt: account.updatedAt,
+      }));
+    return [...Array.from(facultiesMap.values()), ...managedFaculty];
   },
 
   async getFaculty(facultyId: string) {
     await delay(150);
-    return facultiesMap.get(facultyId) ?? null;
+    const existing = facultiesMap.get(facultyId);
+    if (existing) return existing;
+    const account = mockManagedAccounts.find(
+      (candidate) => candidate.id === facultyId && candidate.role === "Faculty",
+    );
+    if (!account) return null;
+    return {
+      id: account.id,
+      email: account.email,
+      firstName: account.firstName,
+      middleInitial: account.middleInitial ?? undefined,
+      lastName: account.lastName,
+      suffix: account.suffix ?? undefined,
+      role: account.role,
+      isActive: account.isActive ?? true,
+      institute: account.institute ?? "",
+      createdAt: account.createdAt,
+      updatedAt: account.updatedAt,
+    };
   },
 
   async createFaculty(dto: CreateFacultyDto) {
@@ -131,6 +165,14 @@ export const mockFacultyService: FacultyService = {
 
   async deleteFaculty(facultyId: string) {
     await delay(200);
-    return facultiesMap.delete(facultyId);
+    const removedFromMap = facultiesMap.delete(facultyId);
+    // Managed panelist / guest accounts created via POST /auth/accounts live in
+    // the mock account store — remove them here too.
+    const managedIndex = mockManagedAccounts.findIndex(
+      (account) => account.id === facultyId,
+    );
+    const removedFromManaged =
+      managedIndex !== -1 && mockManagedAccounts.splice(managedIndex, 1)[0] !== undefined;
+    return removedFromMap || removedFromManaged;
   },
 };

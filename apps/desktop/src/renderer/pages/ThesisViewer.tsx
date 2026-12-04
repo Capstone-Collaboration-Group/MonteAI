@@ -10,6 +10,7 @@ import { facultyService } from "../lib/facultyService";
 import { programHeadService } from "../lib/programHeadService";
 import { adminService } from "../lib/adminService";
 import { scheduleService } from "../lib/scheduleService";
+import { panelistScheduleService } from "../lib/panelistScheduleService";
 
 export default function ThesisViewer() {
   const { thesisId } = useParams<{ thesisId: string }>();
@@ -30,6 +31,7 @@ export default function ThesisViewer() {
         programHeadService={programHeadService}
         adminService={adminService}
         scheduleService={scheduleService}
+        panelistScheduleService={panelistScheduleService}
         role={toViewerRole(profile?.role)}
         // Ownership for the delete button: leader of THIS thesis's group only.
         isGroupLeader={profile?.role === "Student" && profile.position === "Leader"}

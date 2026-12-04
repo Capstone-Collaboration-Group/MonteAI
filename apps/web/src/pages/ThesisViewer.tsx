@@ -10,6 +10,7 @@ import { facultyService } from "../lib/facultyService";
 import { programHeadService } from "../lib/programHeadService";
 import { adminService } from "../lib/adminService";
 import { scheduleService } from "../lib/scheduleService";
+import { panelistScheduleService } from "../lib/panelistScheduleService";
 import { ThesisSubmissionModal } from "../components/ThesisSubmissionModal";
 
 
@@ -34,9 +35,15 @@ export default function ThesisViewer() {
     programHeadService={programHeadService}
     adminService={adminService}
     scheduleService={scheduleService}
+    panelistScheduleService={panelistScheduleService}
       role={toViewerRole(profile?.role)}
       // ProgramHead schedules are desktop-only — no create/edit on the web.
-      canSchedule={profile?.role !== "ProgramHead"}
+      // Guest and internal panelist accounts are review-only.
+      canSchedule={
+        profile?.role !== "ProgramHead" &&
+        profile?.role !== "Guest" &&
+        profile?.role !== "Panelist"
+      }
       // Ownership for the delete button: leader of THIS thesis's group only.
       isGroupLeader={profile?.role === "Student" && profile.position === "Leader"}
       currentGroupId={

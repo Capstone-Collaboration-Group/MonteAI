@@ -51,7 +51,7 @@ export interface ThesisResponseDto {
 
 
 
-export interface ThesisCatalogCounts { 
+export interface ThesisCatalogCounts {
   active: number;
   archived: number;
 }
@@ -151,7 +151,7 @@ export function programFromInstitute(
   );
 }
 
-export interface ThesisSummary { 
+export interface ThesisSummary {
   id: string;
   groupId: string;
   title: string;
@@ -165,8 +165,8 @@ export interface ThesisSummary {
 }
 
 
-export function toThesisSummary(dto: ThesisResponseDto): ThesisSummary { 
-  return { 
+export function toThesisSummary(dto: ThesisResponseDto): ThesisSummary {
+  return {
     id: dto.id,
     groupId: dto.groupId,
     title: dto.title ?? "Untitled",
@@ -196,7 +196,7 @@ export interface IngestThesisResponseDto  {
   status: 'Indexed' | 'Failed';
 }
 
-export interface ThesisVersion { 
+export interface ThesisVersion {
   id: string;
   thesisId: string;
   versionNumber: number;
@@ -216,8 +216,8 @@ export interface ThesisVersion {
  */
 export type AnnotationStatus = "pending" | "approved";
 
-export interface AnnotationResponseDto { 
-  id: string; 
+export interface AnnotationResponseDto {
+  id: string;
   thesisId: string;
   thesisVersionId: string;
   reviewerId: string;
@@ -259,7 +259,7 @@ export interface UpdateAnnotationDto {
   comment: string;
 }
 
-export interface ResolveAnnotationDto { 
+export interface ResolveAnnotationDto {
   isResolved: boolean;
   resolverNote?: string;
 }
@@ -270,9 +270,11 @@ export type ViewerRole = "adviser" | "faculty" | "program_head" | "admin" | "stu
 
 /**
  * Maps the API profile role (UserProfileDto.role: "Student" | "Faculty" |
- * "Admin" | "ProgramHead") onto the viewer vocabulary. Anything unrecognized
- * falls back to "student" — the least-privileged role (view-only, no
- * moderation actions).
+ * "Admin" | "ProgramHead" | "Panelist" | "Guest") onto the viewer
+ * vocabulary. Internal panelists and guest reviewers use the faculty
+ * reviewer UI (comments/reviewer mode) but hold no faculty administration
+ * powers. Anything unrecognized falls back to "student" — the
+ * least-privileged role (view-only, no moderation actions).
  */
 export function toViewerRole(role: string | null | undefined): ViewerRole {
   switch (role) {
@@ -281,6 +283,8 @@ export function toViewerRole(role: string | null | undefined): ViewerRole {
     case "ProgramHead":
       return "program_head";
     case "Faculty":
+    case "Panelist":
+    case "Guest":
       return "faculty";
     case "Student":
     default:

@@ -7,7 +7,7 @@ using server.Models.Entities;
 using server.Services.Interfaces;
 
 /**SUMMARY
- * The API controller for thesis related functions 
+ * The API controller for thesis related functions
  * Will not directly call the data layer
  * Ensures the flow controller -> Service -> Repository -> Data Layer(SQL/Vector DB)
  **/
@@ -129,6 +129,7 @@ namespace server.Controllers
         [HttpGet]
         public async Task<IActionResult> GetFirst20Thesis([FromQuery] string? program)
         {
+            _logger.LogInformation("Called Here Men");
             var caller = ThesisCaller.FromClaims(User);
             if (caller is null) return Unauthorized();
 
