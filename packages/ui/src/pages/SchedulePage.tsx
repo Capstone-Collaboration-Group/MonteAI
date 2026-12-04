@@ -10,6 +10,7 @@ import type {
   FacultyService,
   ProgramHeadService,
   AdminService,
+  PanelistScheduleService,
 } from "@monteai/api";
 import type { UpdateScheduleDto, UpdateScheduleTimesDto } from "@monteai/types";
 import {
@@ -28,6 +29,8 @@ interface SchedulePageProps {
   facultyService?: FacultyService;
   programHeadService?: ProgramHeadService;
   adminService?: AdminService;
+  /** Preferred pool source — includes internal panelist and guest accounts. */
+  panelistScheduleService?: PanelistScheduleService;
 }
 
 export function SchedulePage({
@@ -37,6 +40,7 @@ export function SchedulePage({
   facultyService,
   programHeadService,
   adminService,
+  panelistScheduleService,
 }: SchedulePageProps) {
   const { data: schedules = [], isLoading } = useSchedules(scheduleService);
   const { mutateAsync: updateSchedule } = useUpdateSchedule(scheduleService);
@@ -48,6 +52,7 @@ export function SchedulePage({
     programHeadService,
     adminService,
     canEdit,
+    panelistScheduleService,
   );
 
   const handleUpdateSchedule = async (

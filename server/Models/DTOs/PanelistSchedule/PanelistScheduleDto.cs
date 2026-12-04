@@ -39,8 +39,8 @@ namespace server.Models.DTOs.PanelistSchedule
     }
 
     // Enriched read model used by the panelist management UI: one entry per panelist
-    // person (Faculty / ProgramHead / Admin) carrying their identity data plus every
-    // defense schedule they are assigned to.
+    // person (Faculty / ProgramHead / Admin / internal Panelist / Guest) carrying
+    // their identity data plus every defense schedule they are assigned to.
     public class PanelistResponseDto
     {
         public string Id { get; set; } = string.Empty;

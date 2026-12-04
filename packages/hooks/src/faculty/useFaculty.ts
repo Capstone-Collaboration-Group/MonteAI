@@ -4,6 +4,7 @@ import type {
   UpdateFacultyDto,
 } from "@monteai/types";
 import type { FacultyService } from "@monteai/api";
+import { panelistScheduleKeys } from "../panelist-schedule/usePanelistSchedule";
 
 export const facultyKeys = {
   all: ["faculties"] as const,
@@ -59,15 +60,20 @@ export function useUpdateFaculty(facultyService: FacultyService) {
 }
 
 // Delete faculty
-export function useDeleteFaculty(facultyService: FacultyService) {
+export function useDeleteFaculty(facultyService?: FacultyService) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (facultyId: string) =>
-      facultyService.deleteFaculty(facultyId),
+    mutationFn: async (facultyId: string) => {
+      if (!facultyService) {
+        throw new Error("Faculty service is not configured.");
+      }
+      return facultyService.deleteFaculty(facultyId);
+    },
 
     onSuccess: () => {
       queryClient.invalidateQueries({queryKey: facultyKeys.all,});
+      queryClient.invalidateQueries({queryKey: panelistScheduleKeys.all});
     },
   });
 }

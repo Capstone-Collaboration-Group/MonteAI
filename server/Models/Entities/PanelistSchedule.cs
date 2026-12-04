@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Runtime.Serialization;
 using System.Text.Json.Serialization;
@@ -13,7 +13,14 @@ namespace server.Models.Entities
         [EnumMember(Value =("program-head"))]
         ProgramHead,
         [EnumMember(Value =("admin"))]
-        Admin
+        Admin,
+        // Internal panelist account (school email) created only to review
+        // theses / sit on defense panels.
+        [EnumMember(Value =("panelist"))]
+        Panelist,
+        // External reviewer from outside the school. Review-only access.
+        [EnumMember(Value =("guest"))]
+        Guest
     }
     public class PanelistSchedule
     {

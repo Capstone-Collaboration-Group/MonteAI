@@ -13,8 +13,8 @@ import {
   DataTable,
   type DataTableColumn,
 } from "../common";
-import { Card, Input } from "../../index";
-import { Users, Search, Building2, CheckCircle, Clock } from "lucide-react";
+import { Card, Button, Input } from "../../index";
+import { Users, Search, Building2, CheckCircle, Clock, Trash2 } from "lucide-react";
 import type {
   PanelistResponseDto,
   PanelistAssignmentSummary,
@@ -36,6 +36,12 @@ export interface PanelistViewProps {
   isLoading?: boolean;
   hasError?: boolean;
   onCreateNew?: () => void;
+  /**
+   * Staff-only delete hook (Admin / ProgramHead). When supplied, guest
+   * panelists get a "Remove" action in the Actions column; faculty and internal
+   * panelists never expose it.
+   */
+  onDelete?: (panelist: PanelistResponseDto) => void;
 }
 
 interface PanelistRow extends Record<string, unknown> {
@@ -106,6 +112,7 @@ export function PanelistView({
   isLoading = false,
   hasError = false,
   onCreateNew,
+  onDelete,
 }: PanelistViewProps) {
  
 
@@ -142,7 +149,7 @@ export function PanelistView({
     [panelists],
   );
 
-  
+ 
 
   const assignedRows = useMemo(
     () => allRows.filter((r) => r.isAssigned),
@@ -190,7 +197,33 @@ export function PanelistView({
     },
   ];
 
-  const columns = panelistColumns();
+  const columns: DataTableColumn<PanelistRow>[] = [
+    ...panelistColumns(),
+    {
+      key: "actions",
+      label: "Actions",
+      render: (row) =>
+        row.panelistType === "Guest" && onDelete ? (
+          <div className="flex items-center justify-end">
+            <Button
+              variant="ghost"
+              className="px-3 py-1.5 text-xs text-error hover:text-error"
+              onClick={(e) => {
+                // Stop the row-click that opens the detail panel.
+                e.stopPropagation();
+                onDelete(row._raw);
+              }}
+            >
+              <span className="flex items-center gap-1.5">
+                <Trash2 className="h-3.5 w-3.5" /> Remove
+              </span>
+            </Button>
+          </div>
+        ) : (
+          <span className="text-xs text-on-surface-variant">—</span>
+        ),
+    },
+  ];
   const tabLabel =
     activeTab === "assigned" ? "panelist" : "unassigned panelist";
 

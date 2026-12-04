@@ -7,6 +7,7 @@ export * from "./components/Chat/ChatView";
 export * from "./components/Chat/skeletons";
 export * from "./components/Panelist";
 export * from "./components/Faculty";
+export * from "./components/Accounts";
 export * from "./components/Sidebar";
 export * from "./components/Schedule";
 export * from "./components/Settings";

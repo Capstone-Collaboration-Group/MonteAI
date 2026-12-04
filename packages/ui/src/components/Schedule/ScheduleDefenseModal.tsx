@@ -48,6 +48,8 @@ const PANELIST_TYPE_COLORS: Record<PanelistCandidate["panelistType"], string> = 
   faculty:          "#2563eb",
   "program-head":   "#9333ea",
   admin:            "#dc2626",
+  panelist:         "#0d9488",
+  guest:            "#ea580c",
 };
 
 function calcDuration(start: string, end: string): string | null {
@@ -133,8 +135,14 @@ export function ScheduleDefenseModal({
   function handleConfirm() {
     // Pool candidates carry lowercase types ("faculty"/"program-head"/"admin");
     // send the server's PascalCase enum names like the edit modal does.
-    const toServerPanelistType = (t: string): PanelistType =>
-      t === "admin" ? "Admin" : t === "program-head" ? "ProgramHead" : "Faculty";
+    const toServerPanelistType = (t: string): PanelistType => {
+      const value = t.toLowerCase();
+      if (value === "admin") return "Admin";
+      if (value === "program-head") return "ProgramHead";
+      if (value === "panelist") return "Panelist";
+      if (value === "guest") return "Guest";
+      return "Faculty";
+    };
 
     const payload: CreateScheduleDto = {
       scheduledBy,
@@ -198,7 +206,7 @@ export function ScheduleDefenseModal({
 
   return (
     <>
-    
+ 
     <Modal isOpen={isOpen} onClose={onClose} size="xl" className="!max-w-5xl max-h-[calc(100vh-2rem)]">
 
       {/* ── Header ── */}
