@@ -62,6 +62,15 @@ interface ThesisPDFViewerLayoutProps {
   onCancelDelete?: () => void;
   onVersionChange: (versionId: string) => void;
   onAddAnnotation: (dto: Omit<CreateAnnotationDto, "thesisVersionId">) => void;
+  /**
+   * General-note composer in the review panel footer: `canAddNote` is the
+   * role gate (same roles as highlighting), `noteLimitReached` swaps the box
+   * for an edit hint once the one-comment cap is used, and `onAddNote`
+   * posts a note with no highlight anchor.
+   */
+  canAddNote?: boolean;
+  noteLimitReached?: boolean;
+  onAddNote?: (comment: string) => void;
   onResolve: (annotationId: string, dto: ResolveAnnotationDto) => void;
   onDelete: (annotationId: string) => void;
   /** Generates immediately — panel roles are captured when the defense is scheduled. */
@@ -106,6 +115,9 @@ export function ThesisPDFViewerLayout({
   onCancelDelete,
   onVersionChange,
   onAddAnnotation,
+  canAddNote = false,
+  noteLimitReached = false,
+  onAddNote,
   onResolve,
   onDelete,
   onGenerateProceedings,
@@ -324,6 +336,10 @@ export function ThesisPDFViewerLayout({
                 onResolve={onResolve}
                 onDelete={onDelete}
                 onJumpToPage={handleJumpToPage}
+                canAddNote={canAddNote}
+                noteLimitReached={noteLimitReached}
+                isCreating={isCreating}
+                onAddNote={onAddNote}
               />
             </aside>
           )}
@@ -392,6 +408,10 @@ export function ThesisPDFViewerLayout({
                 onResolve={onResolve}
                 onDelete={onDelete}
                 onJumpToPage={handleJumpToPage}
+                canAddNote={canAddNote}
+                noteLimitReached={noteLimitReached}
+                isCreating={isCreating}
+                onAddNote={onAddNote}
               />
             </div>
           </aside>

@@ -217,7 +217,11 @@ export function ThesisPDFViewerPage({
     : [];
   const isAdminViewer = effectiveRole === "admin";
   const capActive = !isAdminViewer && ownAnnotations.length > 0;
-  const canAnnotate = ANNOTATOR_ROLES.includes(effectiveRole) && !capActive;
+  // Role gate alone — used by the review panel's general-note composer.
+  const isAnnotator = ANNOTATOR_ROLES.includes(effectiveRole);
+  // Popup gate: annotator AND their one comment on this version is still
+  // free (the popup would hit AnnotationLimitError otherwise).
+  const canAnnotate = isAnnotator && !capActive;
 
   // Newest first — the most recent own comment is the editable one, and only
   // while it's still pending. The approval roles (Admin / Program Head) are
@@ -316,6 +320,18 @@ export function ThesisPDFViewerPage({
       );
     },
     [thesisId, activeVersionId, updateAnnotation]
+  );
+
+  // General note from the review panel footer — no highlight anchor, so the
+  // DTO carries an empty position and page 0: no overlay rect, no Page chip
+  // (the sidebar hides it for anchorless comments) and nothing to jump to.
+  // Everything else (pending/approved by role, one-comment cap, edit lock,
+  // resolve/delete) flows through the exact same create path as a highlight.
+  const handleAddNote = useCallback(
+    (comment: string) => {
+      handleAddAnnotation({ comment, positionJson: "{}", pageNumber: 0 });
+    },
+    [handleAddAnnotation]
   );
 
   const handleApprove = useCallback(
@@ -498,6 +514,9 @@ export function ThesisPDFViewerPage({
         onCancelDelete={() => setDeleteDialogOpen(false)}
         onVersionChange={setSelectedVersionId}
         onAddAnnotation={handleAddAnnotation}
+        canAddNote={isAnnotator}
+        noteLimitReached={isAnnotator && capActive}
+        onAddNote={handleAddNote}
         onResolve={handleResolve}
         onDelete={handleDelete}
         onGenerateProceedings={handleGenerateProceedings}
