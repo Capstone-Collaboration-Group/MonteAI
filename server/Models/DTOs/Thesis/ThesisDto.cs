@@ -130,6 +130,45 @@ namespace server.Models.DTOs.Thesis
         public int ApprovedOrScheduled { get; set; }
     }
 
+    // ── Schedulable pending submissions (GET /thesis/schedulable) ────────────
+    // One row per Pending / Revision ("For Revision") thesis whose research
+    // group can still be scheduled. Powers the drag-and-drop side panel on the
+    // admin/program-head schedule page: the group's identity (leader /
+    // institute / authors) and the lifecycle status travel with the thesis so
+    // the panel card can render without extra lookups.
+    public class SchedulableThesisDto
+    {
+        public Guid ThesisId { get; set; }
+        public Guid GroupId { get; set; }
+        public string? Title { get; set; }
+        /// <summary>Raw lifecycle status ("Pending" | "Revision" | …).</summary>
+        public string? Status { get; set; }
+        public string GroupName { get; set; } = string.Empty;
+        public string ResearchTitle { get; set; } = string.Empty;
+        public string? Institute { get; set; }
+        public string LeaderId { get; set; } = string.Empty;
+        public string LeaderName { get; set; } = string.Empty;
+        /// <summary>Group leader's academic program (e.g. "BSIT") — panel filter.</summary>
+        public string? LeaderProgram { get; set; }
+        /// <summary>Group leader's section letter (e.g. "A") — panel filter.</summary>
+        public string? LeaderSection { get; set; }
+        public List<string> Authors { get; set; } = [];
+        public DateTime? SubmittedAt { get; set; }
+        /// <summary>Thesis uploader — the student leader the group links through.</summary>
+        public string UploadedById { get; set; } = string.Empty;
+
+        // ── Existing booking (For-Revision re-scheduling) ────────────────────
+        // A For-Revision thesis may already own a defense (the panel asked for
+        // revisions after it was booked). Such a group stays in the rail so the
+        // scheduler can re-book it; these fields describe the booking a drop
+        // would replace. Null for groups that have never been scheduled.
+        public Guid? ExistingScheduleId { get; set; }
+        public string? ExistingScheduleDate { get; set; }
+        public string? ExistingScheduleStartTime { get; set; }
+        public string? ExistingScheduleEndingTime { get; set; }
+        public string? ExistingScheduleRoom { get; set; }
+    }
+
     // ── Metadata-only ingestion (POST /thesis/ingest) ────────────────────────
     // Approve/reindex sends ONLY the thesis id. The server resolves title,
     // authors, year and abstract from SQL/Firestore/research-group data and
