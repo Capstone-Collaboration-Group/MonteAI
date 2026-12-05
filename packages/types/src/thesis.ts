@@ -49,6 +49,44 @@ export interface ThesisResponseDto {
   submitterRole?: SubmitterRole;
 }
 
+/**
+ * Pending / "For Revision" submission whose research group can still be booked
+ * for a defense (GET /thesis/schedulable). One row per schedulable group —
+ * used by the drag-and-drop scheduling panel on the admin / program-head
+ * schedule page.
+ */
+export interface SchedulableThesisDto {
+  thesisId: string;
+  groupId: string;
+  title?: string;
+  /** Raw lifecycle status — "Pending", "Revision" (displayed "For Revision"), … */
+  status?: string;
+  groupName: string;
+  researchTitle: string;
+  institute?: string;
+  leaderId: string;
+  leaderName: string;
+  /** Group leader's program code (e.g. "BSIT") — pending-panel filter. */
+  leaderProgram?: string;
+  /** Group leader's section letter (e.g. "A") — pending-panel filter. */
+  leaderSection?: string;
+  authors: string[];
+  submittedAt?: string;
+  /** Thesis uploader — the student leader the group links through. */
+  uploadedById: string;
+  // ── Existing booking (For-Revision re-scheduling) ────────────────────────
+  // A For-Revision thesis stays in the rail even when its group is already
+  // booked; these describe the booking a drop would replace.
+  existingScheduleId?: string;
+  /** `yyyy-mm-dd` */
+  existingScheduleDate?: string;
+  /** `HH:mm` */
+  existingScheduleStartTime?: string;
+  /** `HH:mm` */
+  existingScheduleEndingTime?: string;
+  existingScheduleRoom?: string;
+}
+
 
 
 export interface ThesisCatalogCounts {
