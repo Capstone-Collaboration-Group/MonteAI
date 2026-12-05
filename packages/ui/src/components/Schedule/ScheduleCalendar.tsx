@@ -3,6 +3,7 @@ import {
   useMemo,
   useRef,
   useEffect,
+  type DragEvent as ReactDragEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
@@ -10,6 +11,8 @@ import type {
   ScheduleResponseDto,
   UpdateScheduleDto,
   UpdateScheduleTimesDto,
+  CreateScheduleDto,
+  SchedulableThesisDto,
   PanelistCandidate,
 } from "@monteai/types";
 import { DefenseCard } from "./DefenseCard";
@@ -27,7 +30,21 @@ import {
   clampMinutes,
   snapToGrid,
 } from "./scheduleTime";
-import { PageLayout, Select } from "../common";
+import {
+  DEFAULT_DROP_DURATION_MIN,
+  SCHEDULABLE_DND_MIME,
+  VENUES,
+  findFirstFreeSlot,
+  snapDropStart,
+  toDateKey,
+  toServerPanelistType,
+} from "./scheduleDrop";
+import {
+  PendingSchedulingPanel,
+  type PendingPanelist,
+} from "./PendingSchedulingPanel";
+import { PageLayout, Select, showToast } from "../common";
+import { ConfirmDialog } from "../common/ConfirmDialog";
 import { Button } from "../Button";
 
 type ViewType = "day" | "week" | "month";
@@ -55,6 +72,14 @@ interface ScheduleCalendarProps {
   onDeleteSchedule?: (
     scheduleId: string,
   ) => void | Promise<unknown>;
+  /** Pending submissions (group has no schedule yet) shown in the left rail. */
+  schedulableGroups?: SchedulableThesisDto[];
+  /** True while the schedulable query is loading. */
+  schedulableLoading?: boolean;
+  /** Creates a defense from a drag-and-drop. Enables the left rail. */
+  onCreateSchedule?: (dto: CreateScheduleDto) => void | Promise<unknown>;
+  /** Uid recorded as the schedule's creator. */
+  scheduledBy?: string;
 }
 
 const WEEKDAY_LABELS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
@@ -80,13 +105,6 @@ interface ActiveDrag {
   moved: boolean;
 }
 
-function toDateKey(date: Date): string {
-  const y = date.getFullYear();
-  const m = (date.getMonth() + 1).toString().padStart(2, "0");
-  const d = date.getDate().toString().padStart(2, "0");
-  return `${y}-${m}-${d}`;
-}
-
 export function ScheduleCalendar({
   schedules,
   isLoading,
@@ -96,6 +114,10 @@ export function ScheduleCalendar({
   onUpdateSchedule,
   onUpdateScheduleTimes,
   onDeleteSchedule,
+  schedulableGroups = [],
+  schedulableLoading = false,
+  onCreateSchedule,
+  scheduledBy = "",
 }: ScheduleCalendarProps) {
   const [view, setView] = useState<ViewType>("week");
   const [currentDate, setCurrentDate] = useState(new Date());
@@ -105,6 +127,15 @@ export function ScheduleCalendar({
   const [editingSchedule, setEditingSchedule] =
     useState<ScheduleResponseDto | null>(null);
   const [dragPreview, setDragPreview] = useState<DragPreview | null>(null);
+  const [pendingPanelists, setPendingPanelists] = useState<PendingPanelist[]>([]);
+  // Which day/week-column/month-cell is currently under a dragged group.
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
+  // A For-Revision group that already owns a defense: the drop is staged here
+  // and only replaces the existing booking after the admin confirms.
+  const [replaceTarget, setReplaceTarget] = useState<{
+    dto: CreateScheduleDto;
+    group: SchedulableThesisDto;
+  } | null>(null);
 
   const dragRef = useRef<ActiveDrag | null>(null);
   const previewRef = useRef<DragPreview | null>(null);
@@ -115,11 +146,22 @@ export function ScheduleCalendar({
 
   const editable = canEdit && (!!onUpdateSchedule || !!onUpdateScheduleTimes);
 
-  // ── Rooms (fetched from the server — no "All Rooms") ───────────────────────
+  // The left rail is a scheduler-only tool; it needs a create handler.
+  const showPendingPanel = canEdit && !!onCreateSchedule;
+  const pendingPanelValid =
+    pendingPanelists.length >= 3 &&
+    pendingPanelists.filter((p) => p.panelRole === "Panel Chairperson").length === 1;
+
+  // ── Rooms (data rooms first, then the canonical venue list) ───────────────
   const availableRooms = useMemo(() => {
-    const rooms = new Set(schedules.map((s) => s.roomVenue).filter(Boolean));
-    return Array.from(rooms).sort();
-  }, [schedules]);
+    const dataRooms = Array.from(
+      new Set(schedules.map((s) => s.roomVenue).filter(Boolean)),
+    ).sort();
+    if (!showPendingPanel) return dataRooms;
+    // Drops must be able to target a room that has never hosted a defense yet —
+    // otherwise the new card would be filtered out by `effectiveRoom`.
+    return [...dataRooms, ...VENUES.filter((v) => !dataRooms.includes(v))];
+  }, [schedules, showPendingPanel]);
 
   const roomOptions = useMemo(
     () =>
@@ -277,6 +319,14 @@ export function ScheduleCalendar({
     },
     [],
   );
+
+  // A native drag can end outside any drop zone (Esc, drop on the rail) —
+  // clear the highlight instead of leaving a column tinted.
+  useEffect(() => {
+    const clearDropTarget = () => setDropTarget(null);
+    window.addEventListener("dragend", clearDropTarget);
+    return () => window.removeEventListener("dragend", clearDropTarget);
+  }, []);
 
   const commitDrag = async (drag: ActiveDrag, preview: DragPreview) => {
     // Drag/resize only ever changes date + times. Send the FULL timespec
@@ -444,9 +494,128 @@ export function ScheduleCalendar({
     };
   };
 
+  // ── Cross-element drag-and-drop (pending panel → calendar) ────────────────
+
+  const canAcceptDrop = showPendingPanel && pendingPanelValid && !!effectiveRoom;
+
+  const isSchedulableDrag = (event: ReactDragEvent<HTMLElement>) =>
+    event.dataTransfer.types.includes(SCHEDULABLE_DND_MIME);
+
+  const readSchedulableDrag = (
+    event: ReactDragEvent<HTMLElement>,
+  ): { groupId: string; thesisId?: string } | null => {
+    const raw =
+      event.dataTransfer.getData(SCHEDULABLE_DND_MIME) ||
+      event.dataTransfer.getData("text/plain");
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw) as { groupId?: string; thesisId?: string };
+      if (parsed?.groupId) return { groupId: parsed.groupId, thesisId: parsed.thesisId };
+    } catch {
+      // Plain-text payload — treat it as the group id.
+    }
+    return { groupId: raw };
+  };
+
+  const handleDrop = async (
+    event: ReactDragEvent<HTMLElement>,
+    dateKey: string,
+    pointerStartMin?: number,
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setDropTarget(null);
+    if (!canAcceptDrop || !onCreateSchedule) return;
+
+    const dragged = readSchedulableDrag(event);
+    const group = dragged
+      ? schedulableGroups.find((g) => g.groupId === dragged.groupId)
+      : undefined;
+    if (!group) return;
+
+    // Day/week use the cursor position; month (no time axis) auto-picks the
+    // first free 2-hour window in the chosen room. A re-schedule must ignore
+    // the booking it replaces, or its own slot would count as "busy".
+    const slotSchedules = group.existingScheduleId
+      ? schedules.filter((s) => s.scheduleId !== group.existingScheduleId)
+      : schedules;
+    const startMin =
+      pointerStartMin ??
+      findFirstFreeSlot(
+        slotSchedules,
+        effectiveRoom,
+        pendingPanelists.map((p) => p.id),
+        dateKey,
+      );
+    if (startMin === null) {
+      showToast({
+        title: "No free slot",
+        description: `No 2-hour window is free in ${effectiveRoom} on that day.`,
+        type: "error",
+      });
+      return;
+    }
+
+    const dto: CreateScheduleDto = {
+      scheduledBy,
+      groupId: group.groupId,
+      date: dateKey,
+      startTime: minutesToTime(startMin),
+      endingTime: minutesToTime(startMin + DEFAULT_DROP_DURATION_MIN),
+      roomVenue: effectiveRoom,
+      panelists: pendingPanelists.map((p) => ({
+        panelistId: p.id,
+        panelistType: toServerPanelistType(p.type),
+        role: p.panelRole,
+      })),
+    };
+
+    try {
+      // A group that is already booked (For Revision) needs an explicit
+      // confirmation before its defense is replaced.
+      if (group.existingScheduleId) {
+        setReplaceTarget({ dto: { ...dto, replaceExisting: true }, group });
+        return;
+      }
+      await onCreateSchedule(dto);
+    } catch {
+      // Toast + retry semantics live in the page mutation.
+    }
+  };
+
+  const handleDragOver = (
+    event: ReactDragEvent<HTMLElement>,
+    targetKey: string,
+  ) => {
+    if (!canAcceptDrop || !isSchedulableDrag(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    if (dropTarget !== targetKey) setDropTarget(targetKey);
+  };
+
+  const handleDragLeave = (event: ReactDragEvent<HTMLElement>) => {
+    // Ignore child-to-child moves so the highlight doesn't flicker.
+    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+    setDropTarget(null);
+  };
+
   return (
     <PageLayout direction="row" className="w-full !bg-surface overflow-hidden">
-      <main className="flex-1 flex flex-col h-full">
+      {showPendingPanel && (
+        <PendingSchedulingPanel
+          groups={schedulableGroups}
+          isLoading={schedulableLoading}
+          canEdit={canEdit}
+          room={effectiveRoom}
+          roomOptions={availableRooms}
+          onRoomChange={setSelectedRoom}
+          panelistPool={panelistPool}
+          panelists={pendingPanelists}
+          onPanelistsChange={setPendingPanelists}
+        />
+      )}
+
+      <main className="flex-1 min-w-0 flex flex-col h-full">
         <header className="relative z-50 flex shrink-0 flex-col gap-3 border-b border-outline-variant bg-surface px-3 py-3 sm:px-6 md:flex-row md:items-center md:justify-between">
           <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-4">
             <h2 className="text-lg font-headline-sm text-on-surface sm:text-headline-sm">Defense Schedule</h2>
@@ -465,14 +634,16 @@ export function ScheduleCalendar({
               ))}
             </div>
 
-            <div className="relative z-50 w-full sm:w-40">
-              <Select
-                options={roomOptions}
-                value={effectiveRoom}
-                onChange={setSelectedRoom}
-                className="bg-surface-container-high rounded-lg"
-              />
-            </div>
+            {!showPendingPanel && (
+              <div className="relative z-50 w-full sm:w-40">
+                <Select
+                  options={roomOptions}
+                  value={effectiveRoom}
+                  onChange={setSelectedRoom}
+                  className="bg-surface-container-high rounded-lg"
+                />
+              </div>
+            )}
           </div>
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 sm:gap-4 md:justify-end">
             <span className="min-w-0 flex-1 text-xs text-on-surface-variant sm:text-body-md md:flex-none">
@@ -550,7 +721,21 @@ export function ScheduleCalendar({
 
                   <div
                     ref={dayAreaRef}
-                    className="relative"
+                    onDragOver={(e) => handleDragOver(e, "day")}
+                    onDragLeave={handleDragLeave}
+                    onDrop={(e) => {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      void handleDrop(
+                        e,
+                        toDateKey(currentDate),
+                        snapDropStart(e.clientY, rect),
+                      );
+                    }}
+                    className={`relative ${
+                      dropTarget === "day" && canAcceptDrop
+                        ? "bg-primary/5 ring-1 ring-inset ring-primary/30"
+                        : ""
+                    }`}
                     style={{ height: `${hours.length * 60}px` }}
                   >
                     <div className="absolute inset-0 z-0 flex flex-col pointer-events-none">
@@ -617,6 +802,7 @@ export function ScheduleCalendar({
                       const daySchedules = date ? getSchedulesForDate(date) : [];
                       const isToday = date ? date.toDateString() === new Date().toDateString() : false;
                       const hasSchedule = daySchedules.length > 0;
+                      const targetKey = date ? `month-${toDateKey(date)}` : null;
 
                       return (
                         <div
@@ -628,8 +814,20 @@ export function ScheduleCalendar({
                               setCurrentDate(date);
                             }
                           }}
+                          onDragOver={(e) => {
+                            if (targetKey) handleDragOver(e, targetKey);
+                          }}
+                          onDragLeave={handleDragLeave}
+                          onDrop={(e) => {
+                            if (!date) return;
+                            void handleDrop(e, toDateKey(date));
+                          }}
                           className={`min-h-[100px] p-2 border-r border-t border-outline-variant last:border-r-0 ${
                             date ? "cursor-pointer hover:bg-surface-container-high" : "bg-surface-container-low/40"
+                          } ${
+                            targetKey && dropTarget === targetKey && canAcceptDrop
+                              ? "bg-primary/5 ring-2 ring-inset ring-primary/40"
+                              : ""
                           }`}
                         >
                           {date && (
@@ -742,8 +940,26 @@ export function ScheduleCalendar({
                     <div className="absolute inset-0 z-10 grid grid-cols-6 h-full">
                       {Array.from({ length: 6 }).map((_, dayIdx) => {
                         const laidOut = layoutDaySchedules(schedulesByDay(dayIdx));
+                        const targetKey = `week-${dayIdx}`;
                         return (
-                          <div key={dayIdx} className="relative border-r border-outline-variant last:border-r-0">
+                          <div
+                            key={dayIdx}
+                            onDragOver={(e) => handleDragOver(e, targetKey)}
+                            onDragLeave={handleDragLeave}
+                            onDrop={(e) => {
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              void handleDrop(
+                                e,
+                                toDateKey(weekDates[dayIdx]),
+                                snapDropStart(e.clientY, rect),
+                              );
+                            }}
+                            className={`relative border-r border-outline-variant last:border-r-0 ${
+                              dropTarget === targetKey && canAcceptDrop
+                                ? "bg-primary/5 ring-1 ring-inset ring-primary/30"
+                                : ""
+                            }`}
+                          >
                             {laidOut.map(({ schedule, col, totalCols }) => (
                               <DefenseCard
                                 key={schedule.scheduleId}
@@ -803,6 +1019,42 @@ export function ScheduleCalendar({
           <Plus className="h-8 w-8" strokeWidth={2} />
         </Button>
       )}
+
+      <ConfirmDialog
+        open={!!replaceTarget}
+        title="Replace the existing defense?"
+        description={
+          replaceTarget
+            ? `${replaceTarget.group.groupName || "This group"} already has a defense scheduled${
+                replaceTarget.group.existingScheduleDate
+                  ? ` on ${new Date(
+                      `${replaceTarget.group.existingScheduleDate}T00:00:00`,
+                    ).toLocaleDateString("en-US", {
+                      weekday: "long",
+                      month: "long",
+                      day: "numeric",
+                    })} at ${replaceTarget.group.existingScheduleStartTime ?? ""}${
+                      replaceTarget.group.existingScheduleRoom
+                        ? ` (${replaceTarget.group.existingScheduleRoom})`
+                        : ""
+                    }`
+                  : ""
+              }. Continuing replaces that booking with the one you just dropped.`
+            : undefined
+        }
+        confirmLabel="Replace schedule"
+        cancelLabel="Keep existing"
+        variant="warning"
+        onCancel={() => setReplaceTarget(null)}
+        onConfirm={() => {
+          const target = replaceTarget;
+          setReplaceTarget(null);
+          if (!target || !onCreateSchedule) return;
+          void Promise.resolve(onCreateSchedule(target.dto)).catch(() => {
+            // The page mutation already toasts the failure.
+          });
+        }}
+      />
     </PageLayout>
   );
 }
