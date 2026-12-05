@@ -149,6 +149,31 @@ function buildSeed(): ScheduleResponseDto[] {
 const schedules = new Map<string, ScheduleResponseDto>();
 buildSeed().forEach((s) => schedules.set(s.scheduleId, s));
 
+// groupId → scheduleId for mock-created schedules. The live server stores
+// Thesis.GroupId ↔ Schedule.GroupId; the mock keeps the same link so the
+// schedulable-pending panel drops a group as soon as it is booked.
+const scheduleGroupIds = new Map<string, string>();
+
+/** True when the given research group already owns a mock schedule. */
+export function hasSchedule(groupId: string): boolean {
+  if (!groupId) return false;
+  for (const scheduledGroupId of scheduleGroupIds.values()) {
+    if (scheduledGroupId === groupId) return true;
+  }
+  return false;
+}
+
+/** The schedule currently linked to a research group, if any. */
+export function findScheduleByGroup(groupId: string): ScheduleResponseDto | null {
+  if (!groupId) return null;
+  for (const [scheduleId, scheduledGroupId] of scheduleGroupIds) {
+    if (scheduledGroupId !== groupId) continue;
+    const schedule = schedules.get(scheduleId);
+    if (schedule) return schedule;
+  }
+  return null;
+}
+
 export const mockScheduleService: ScheduleService = {
   async getSchedules() {
     await delay(300);
@@ -162,7 +187,19 @@ export const mockScheduleService: ScheduleService = {
 
  async createSchedule(dto: CreateScheduleDto) {
   await delay(300);
+
+  // For-Revision re-booking: drop the group's current schedule in the same
+  // step, mirroring ScheduleRepository.CreateScheduleAsync(replaceExisting).
+  if (dto.groupId && dto.replaceExisting) {
+    for (const [existingId, scheduledGroupId] of Array.from(scheduleGroupIds)) {
+      if (scheduledGroupId !== dto.groupId) continue;
+      schedules.delete(existingId);
+      scheduleGroupIds.delete(existingId);
+    }
+  }
+
   const id = crypto.randomUUID();
+  if (dto.groupId) scheduleGroupIds.set(id, dto.groupId);
   schedules.set(id, {
     scheduleId: id,
     scheduledBy: dto.scheduledBy ?? '',
@@ -198,6 +235,7 @@ export const mockScheduleService: ScheduleService = {
 
   async deleteSchedule(scheduleId: string) {
     await delay(200);
+    scheduleGroupIds.delete(scheduleId);
     return schedules.delete(scheduleId);
   },
 };
