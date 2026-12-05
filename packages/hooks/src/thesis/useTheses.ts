@@ -55,6 +55,22 @@ export function useThesisCounts(thesisService: ThesisService) {
         counts: query.data ?? null,
     };
 }
+// Pending submissions whose group has no schedule yet (GET /thesis/schedulable)
+// — the drag-and-drop scheduling panel's data source. Scheduler-only, so the
+// query stays disabled for everyone else. Lives under the ["theses", …] prefix
+// so every thesis/schedule mutation invalidates it automatically.
+export function useSchedulableTheses(thesisService: ThesisService | undefined, enabled = true) {
+    const query = useQuery({
+        queryKey: [...thesesKeys.all, "schedulable"],
+        queryFn: () => thesisService!.getSchedulableTheses(),
+        enabled: enabled && !!thesisService,
+    });
+
+    return {
+        ...query,
+        schedulableGroups: query.data ?? [],
+    };
+}
 export function useSubmitThesis(thesisService: ThesisService) { 
     const queryClient = useQueryClient();
     return useMutation( { 
