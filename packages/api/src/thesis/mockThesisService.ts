@@ -12,9 +12,11 @@ import type {
     ThesisVersion,
     AnnotationResponseDto,
     ThesisProgram,
+    SchedulableThesisDto,
 } from "@monteai/types";
 import { instituteMatchesProgram } from "@monteai/types";
 import { MOCK_THESIS_PDF_DATA_URL } from "./mockThesisPdf";
+import { hasSchedule, findScheduleByGroup } from "../schedule/mockScheduleService";
 
 function delay(ms: number) {
     return new Promise((resolve) => setTimeout(resolve, ms));
@@ -93,16 +95,93 @@ function buildTheses(): ThesisResponseDto[] {
             abstract: "Abstract Pa rin",
             institute: "Institute of Teacher Education",
             pineconeStatus: "None",
-            groupId: '',
+            groupId: 'research-group-1',
             scheduledAt: '',
             scheduledVenue: '',
             submitterRole: "Admin",
+        },
+        {
+            // "For Revision" (stored as "Revision") — the second schedulable
+            // status, so the pending rail fixture covers both badges.
+            id: "t4",
+            title: "Adaptive Learning Module for Senior High School Mathematics",
+            status: "Revision",
+            authors: ["Nico Dela Cruz", "Bea Mendoza"],
+            submittedAt: "2026-06-05T08:30:00.000Z",
+            reviewedAt: "2026-06-08T10:00:00.000Z",
+            approvedAt: "",
+            indexedAt: "",
+            rejectedAt: "",
+            updatedAt: "2026-06-10T14:00:00.000Z",
+            filePath: REMOTE_TEST_PDF,
+            uploadedById: "student-2",
+            abstract: "Abstract for revision",
+            institute: "Institute of Computing Studies",
+            pineconeStatus: "None",
+            groupId: 'research-group-2',
+            scheduledAt: '',
+            scheduledVenue: '',
+            submitterRole: "Student",
         },
     ];
 }
 
 const thesesMap = new Map<string, ThesisResponseDto>();
 buildTheses().forEach((t) => thesesMap.set(t.id, t));
+
+// A booked group's thesis reads as "Scheduled" in the mock, mirroring the
+// server's CreateScheduleAsync status flip (the mock schedule service keeps
+// the group link, the thesis fixture keeps its original status).
+function withMockStatus(thesis: ThesisResponseDto): ThesisResponseDto {
+    if (thesis.groupId && hasSchedule(thesis.groupId)) {
+        return { ...thesis, status: "Scheduled" };
+    }
+    return thesis;
+}
+
+// Research-group identity for the mock schedulable panel. Mirrors the group
+// fixtures in mockResearchGroupService (same ids/names) so a dropped card
+// reads exactly like a live one.
+const MOCK_SCHEDULABLE_GROUPS: Record<
+    string,
+    {
+        groupName: string;
+        researchTitle: string;
+        institute: string;
+        leaderId: string;
+        leaderName: string;
+        leaderProgram: string;
+        leaderSection: string;
+    }
+> = {
+    "research-group-1": {
+        groupName: "Group Alpha",
+        researchTitle: "AI-Driven Student Performance Prediction",
+        institute: "Institute of Computing Studies",
+        leaderId: "student-1",
+        leaderName: "Student One",
+        leaderProgram: "BSIT",
+        leaderSection: "A",
+    },
+    "research-group-2": {
+        groupName: "Group Beta",
+        researchTitle: "Smart Attendance Monitoring System",
+        institute: "Institute of Computing Studies",
+        leaderId: "student-2",
+        leaderName: "Student Two",
+        leaderProgram: "BSCPE",
+        leaderSection: "B",
+    },
+    "research-group-3": {
+        groupName: "Group Gamma",
+        researchTitle: "Blockchain-Based Academic Records Management",
+        institute: "Institute of Computing Studies",
+        leaderId: "student-3",
+        leaderName: "Student Three",
+        leaderProgram: "BSIT",
+        leaderSection: "C",
+    },
+};
 
 
 // mockThesisService.ts
@@ -187,7 +266,8 @@ export const mockThesisService: ThesisService = {
     // Theses
     async getThesis(thesisId) {
         await delay(150);
-        return thesesMap.get(thesisId) ?? null;
+        const thesis = thesesMap.get(thesisId);
+        return thesis ? withMockStatus(thesis) : null;
     },
 
     // The mock can't resolve the caller's group — closest analog is the most
@@ -195,16 +275,59 @@ export const mockThesisService: ThesisService = {
     async getMyThesis() {
         await delay(150);
         const all = Array.from(thesesMap.values());
-        return all.length ? all[all.length - 1] : null;
+        return all.length ? withMockStatus(all[all.length - 1]) : null;
     },
 
     async getTheses(program?: ThesisProgram) {
         await delay(300);
-        const all = Array.from(thesesMap.values());
+        const all = Array.from(thesesMap.values()).map(withMockStatus);
         // Mirrors the server's ?program= filter so mock and live behave alike.
         return program
             ? all.filter((t) => instituteMatchesProgram(t.institute, program))
             : all;
+    },
+
+    // Mirrors GET /thesis/schedulable: Pending + For Revision (stored
+    // "Revision") rows. Pending rows drop out once the group is booked; a
+    // For-Revision row stays so the defense can be re-scheduled, and carries
+    // the booking a drop would replace.
+    async getSchedulableTheses() {
+        await delay(200);
+        return Array.from(thesesMap.values())
+            .filter((t) => {
+                const status = (t.status ?? "").trim().toLowerCase();
+                const isRevision = status === "revision" || status === "for revision";
+                if (status !== "pending" && !isRevision) return false;
+                if (!t.groupId) return false;
+                if (hasSchedule(t.groupId) && !isRevision) return false;
+                return true;
+            })
+            .map((t): SchedulableThesisDto => {
+                const group = t.groupId ? MOCK_SCHEDULABLE_GROUPS[t.groupId] : undefined;
+                const existing = t.groupId ? findScheduleByGroup(t.groupId) : null;
+                return {
+                    thesisId: t.id,
+                    groupId: t.groupId ?? "",
+                    title: t.title,
+                    status: t.status,
+                    groupName: group?.groupName ?? "Research Group",
+                    researchTitle: group?.researchTitle ?? t.title ?? "",
+                    institute: group?.institute ?? t.institute,
+                    leaderId: group?.leaderId ?? t.uploadedById,
+                    leaderName: group?.leaderName ?? t.uploadedById,
+                    leaderProgram: group?.leaderProgram,
+                    leaderSection: group?.leaderSection,
+                    authors: t.authors ?? [],
+                    submittedAt: t.submittedAt,
+                    uploadedById: t.uploadedById,
+                    existingScheduleId: existing?.scheduleId,
+                    existingScheduleDate: existing?.date,
+                    existingScheduleStartTime: existing?.startTime,
+                    existingScheduleEndingTime: existing?.endingTime,
+                    existingScheduleRoom: existing?.roomVenue,
+                };
+            })
+            .sort((a, b) => (a.submittedAt ?? "").localeCompare(b.submittedAt ?? ""));
     },
 
     // Mirrors GET /thesis/counts: one pass over the in-memory rows, bucketed
@@ -226,7 +349,7 @@ export const mockThesisService: ThesisService = {
             approvedOrScheduled: 0,
         };
 
-        for (const thesis of thesesMap.values()) {
+        for (const thesis of Array.from(thesesMap.values()).map(withMockStatus)) {
             counts.total += 1;
             const raw = (thesis.status ?? "Pending").trim().toLowerCase();
             const status = raw === "published" ? "indexed" : raw;
