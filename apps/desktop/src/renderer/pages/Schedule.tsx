@@ -1,6 +1,7 @@
 import { SchedulePage } from "@monteai/ui";
 import { useUserProfile } from "@monteai/hooks";
 import { scheduleService } from "../lib/scheduleService";
+import { thesisService } from "../lib/thesisService";
 import { facultyService } from "../lib/facultyService";
 import { programHeadService } from "../lib/programHeadService";
 import { adminService } from "../lib/adminService";
@@ -17,6 +18,8 @@ export default function Schedule() {
   return (
     <SchedulePage
       scheduleService={scheduleService}
+      thesisService={thesisService}
+      scheduledBy={profile.id}
       // Matches ScheduleController's write policy (Admin,ProgramHead).
       canEdit={profile.role === "Admin" || profile.role === "ProgramHead"}
       facultyService={facultyService}
