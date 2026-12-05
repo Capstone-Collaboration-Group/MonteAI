@@ -27,6 +27,14 @@ namespace server.Models.DTOs.Schedule
         [Required]
         [MinLength(1, ErrorMessage = "At least 3 panelist is required for a defense schedule")]
         public List<CreatePanelistEntryDto> Panelists { get; set; } = [];
+
+        /// <summary>
+        /// Re-book a group that already owns a defense (For-Revision workflow).
+        /// Without it the create call 409s — one schedule per group. With it,
+        /// the group's existing schedule(s) are removed in the same save, so a
+        /// drop can move the defense without a separate delete.
+        /// </summary>
+        public bool ReplaceExisting { get; set; }
     }
 
     public class CreatePanelistEntryDto
