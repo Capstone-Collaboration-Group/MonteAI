@@ -55,6 +55,12 @@ export interface CreateScheduleDto {
   roomVenue: string;
   additionalInformation?: string;
   panelists: CreatePanelistEntryDto[];
+  /**
+   * Re-book a group that already owns a defense (For-Revision workflow).
+   * Without it the server 409s — one schedule per group. With it, the old
+   * booking is replaced in the same save.
+   */
+  replaceExisting?: boolean;
 }
 
 export interface UpdateScheduleDto {
