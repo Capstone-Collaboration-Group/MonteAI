@@ -5,7 +5,6 @@ import type {
   ScheduleResponseDto,
   UpdateScheduleDto,
   PanelistCandidate,
-  PanelistType,
   PanelRole,
 } from "@monteai/types";
 import {
@@ -14,6 +13,7 @@ import {
   getPanelistDisplayName,
 } from "@monteai/types";
 import { PanelistRoleRow } from "./PanelistRoleRow";
+import { toServerPanelistType } from "./scheduleDrop";
 
 interface ScheduleEditModalProps {
   schedule: ScheduleResponseDto | null;
@@ -161,15 +161,6 @@ export function ScheduleEditModal({
 
   function handleConfirm() {
     if (!schedule) return;
-
-    const toServerPanelistType = (t: string): PanelistType => {
-      const v = t.toLowerCase();
-      if (v.includes("admin")) return "Admin";
-      if (v.includes("program")) return "ProgramHead";
-      if (v.includes("guest")) return "Guest";
-      if (v.includes("panelist")) return "Panelist";
-      return "Faculty";
-    };
 
     const dto: UpdateScheduleDto = {
       date: defenseDate,

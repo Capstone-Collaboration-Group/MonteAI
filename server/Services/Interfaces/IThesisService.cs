@@ -44,6 +44,13 @@ namespace server.Services.Interfaces
         /// </summary>
         Task<ThesisResponseDto?> GetMyThesisAsync(string callerId, bool isFaculty = false);
 
+        /// <summary>
+        /// Pending and "For Revision" submissions whose research group has no
+        /// schedule yet — the drag-and-drop scheduling panel's data source.
+        /// Admin/ProgramHead only (enforced at the controller).
+        /// </summary>
+        Task<IReadOnlyList<SchedulableThesisDto>> GetSchedulableAsync();
+
         /// <param name="isFaculty">Faculty submit their own manuscript — no
         /// research group, leadership or year-level gate applies.</param>
         Task<ThesisResponseDto> SubmitAsync(SubmitThesisDto submitDto, string uploaderId, bool isAdmin = false, bool isFaculty = false);

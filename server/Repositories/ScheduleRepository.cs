@@ -37,7 +37,10 @@ namespace server.Repositories
         // A panelist may never be booked into an overlapping time slot, and on a
         // given day must stay in a single room (no room-hopping between defenses).
         // Same-room, non-overlapping defenses on the same day remain allowed.
-        private async Task<bool> HasPanelistConflictAsync(Schedule schedule, Guid? excludeScheduleId)
+        // excludeScheduleIds lets a reschedule ignore the booking it replaces.
+        private async Task<bool> HasPanelistConflictAsync(
+            Schedule schedule,
+            IReadOnlyCollection<Guid>? excludeScheduleIds = null)
         {
             var panelistIds = schedule.Panelists
                 .Select(p => p.PanelistId)
@@ -45,37 +48,61 @@ namespace server.Repositories
                 .ToList();
             if (panelistIds.Count == 0) return false;
 
+            var excluded = excludeScheduleIds is { Count: > 0 }
+                ? excludeScheduleIds.ToArray()
+                : null;
+
             return await _db.PanelistSchedules
                 .Include(ps => ps.Schedule)
                 .AnyAsync(ps =>
                     panelistIds.Contains(ps.PanelistId) &&
-                    (excludeScheduleId == null || ps.ScheduleId != excludeScheduleId) &&
+                    (excluded == null || !excluded.Contains(ps.ScheduleId)) &&
                     ps.Schedule!.Date == schedule.Date &&
                     (ps.Schedule.RoomVenue != schedule.RoomVenue ||
                      (ps.Schedule.StartTime < schedule.EndingTime &&
                       ps.Schedule.EndingTime > schedule.StartTime)));
         }
 
-        public async Task<bool> CreateScheduleAsync(Schedule schedule)
+        public async Task<bool> CreateScheduleAsync(Schedule schedule, bool replaceExisting = false)
         {
-            if (schedule.GroupId is Guid groupId &&
-                await _db.Schedules.AnyAsync(s => s.GroupId == groupId))
-                throw new ScheduleAlreadyExistsException(groupId);
+            // One defense per group. A For-Revision group keeps its existing
+            // booking until the scheduler drops it again — that drop passes
+            // replaceExisting, and the old row is removed in this same save so
+            // the group is never left with two schedules.
+            var replaced = new List<Schedule>();
+            if (schedule.GroupId is Guid groupId)
+            {
+                replaced = await _db.Schedules
+                    .Where(s => s.GroupId == groupId)
+                    .ToListAsync();
 
-            var hasConflict = await _db.Schedules
+                if (replaced.Count > 0 && !replaceExisting)
+                    throw new ScheduleAlreadyExistsException(groupId);
+            }
+
+            var replacedIds = replaced.Select(s => s.ScheduleId).ToArray();
+            if (replacedIds.Length > 0)
+                _db.Schedules.RemoveRange(replaced);
+
+            // Conflict queries still see the not-yet-saved deleted rows, so the
+            // replaced booking must be excluded explicitly.
+            var roomQuery = _db.Schedules.AsQueryable();
+            if (replacedIds.Length > 0)
+                roomQuery = roomQuery.Where(s => !replacedIds.Contains(s.ScheduleId));
+
+            var hasConflict = await roomQuery
                 .AnyAsync(s => s.Date == schedule.Date &&
                        s.RoomVenue == schedule.RoomVenue &&
                        s.StartTime < schedule.EndingTime &&
                        s.EndingTime > schedule.StartTime);
             if (hasConflict) return false;
 
-            if (await HasPanelistConflictAsync(schedule, excludeScheduleId: null)) return false;
+            if (await HasPanelistConflictAsync(schedule, replacedIds)) return false;
 
             if (schedule.GroupId is Guid scheduledGroupId)
             {
-                var thesis = await _db.Theses
-                    .FirstOrDefaultAsync(t => t.GroupId == scheduledGroupId);
-                
+                var thesis = await FindGroupThesisAsync(scheduledGroupId);
+
                 if (thesis != null) 
                 {
                     thesis.UpdatedAt = DateTime.UtcNow;
@@ -101,7 +128,7 @@ namespace server.Repositories
                               s.EndingTime > schedule.StartTime);
             if (hasConflict) return false;
 
-            if (await HasPanelistConflictAsync(schedule, schedule.ScheduleId)) return false;
+            if (await HasPanelistConflictAsync(schedule, [schedule.ScheduleId])) return false;
 
             await _db.SaveChangesAsync();
             return true;
@@ -123,8 +150,7 @@ namespace server.Repositories
             // "Indexed"; an untouched submission has no stamps → "Pending").
             if (result.GroupId is Guid groupId)
             {
-                var thesis = await _db.Theses
-                    .FirstOrDefaultAsync(t => t.GroupId == groupId);
+                var thesis = await FindGroupThesisAsync(groupId);
 
                 if (thesis != null &&
                     string.Equals(thesis.Status, "Scheduled", StringComparison.OrdinalIgnoreCase))
@@ -140,13 +166,42 @@ namespace server.Repositories
 
         }
 
+        /// <summary>
+        /// The thesis owned by <paramref name="groupId"/>. Legacy submissions
+        /// stored no Thesis.GroupId — the group leader's own upload stands in,
+        /// so both the "Scheduled" status flip and its rollback on delete reach
+        /// rows surfaced by the schedulable pending-list fallback.
+        /// </summary>
+        private async Task<Thesis?> FindGroupThesisAsync(Guid groupId)
+        {
+            var thesis = await _db.Theses
+                .FirstOrDefaultAsync(t => t.GroupId == groupId);
+            if (thesis != null) return thesis;
+
+            var leaderId = await _db.ResearchGroups
+                .Where(rg => rg.Id == groupId)
+                .Select(rg => rg.LeaderId)
+                .FirstOrDefaultAsync();
+            if (string.IsNullOrWhiteSpace(leaderId)) return null;
+
+            return await _db.Theses
+                .Where(t => t.GroupId == null && t.UploadedById == leaderId)
+                .OrderByDescending(t => t.SubmittedAt)
+                .FirstOrDefaultAsync();
+        }
+
         private static string DeriveStatusBeforeSchedule(Thesis thesis)
         {
+            // The most recent lifecycle stamp wins. "Revision" used to be
+            // missing here, so a For-Revision thesis whose only stamp was
+            // RejectedAt came back as "Rejected" after its schedule was
+            // deleted instead of rejoining the pending rail.
             (DateTime? At, string Status)[] stages =
             [
                 (thesis.ReviewedAt, "Under Review"),
                 (thesis.ApprovedAt, "Approved"),
                 (thesis.RejectedAt, "Rejected"),
+                (thesis.RevisionAt, "Revision"),
                 (thesis.IndexedAt, "Indexed"),
             ];
 

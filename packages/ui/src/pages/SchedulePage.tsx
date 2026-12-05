@@ -1,18 +1,26 @@
 import {
   useSchedules,
+  useCreateSchedule,
   useUpdateSchedule,
   useUpdateScheduleTimes,
   useDeleteSchedule,
   usePanelistPool,
+  useSchedulableTheses,
 } from "@monteai/hooks";
 import type {
   ScheduleService,
+  ThesisService,
   FacultyService,
   ProgramHeadService,
   AdminService,
   PanelistScheduleService,
 } from "@monteai/api";
-import type { UpdateScheduleDto, UpdateScheduleTimesDto } from "@monteai/types";
+import type {
+  CreateScheduleDto,
+  UpdateScheduleDto,
+  UpdateScheduleTimesDto,
+} from "@monteai/types";
+import { getApiErrorMessage } from "@monteai/utils";
 import {
   ScheduleCalendar,
   ScheduleCalendarSkeleton,
@@ -21,6 +29,10 @@ import { showToast } from "../components/common";
 
 interface SchedulePageProps {
   scheduleService: ScheduleService;
+  /** Enables the pending-submissions drag rail (needs GET /thesis/schedulable). */
+  thesisService?: ThesisService;
+  /** Uid recorded as the schedule's creator. */
+  scheduledBy?: string;
   onCreateNew?: () => void;
   /** Admin/program-head: enables drag/move, resize, and the Edit action. */
   canEdit?: boolean;
@@ -35,6 +47,8 @@ interface SchedulePageProps {
 
 export function SchedulePage({
   scheduleService,
+  thesisService,
+  scheduledBy,
   onCreateNew,
   canEdit = false,
   facultyService,
@@ -43,6 +57,7 @@ export function SchedulePage({
   panelistScheduleService,
 }: SchedulePageProps) {
   const { data: schedules = [], isLoading } = useSchedules(scheduleService);
+  const { mutateAsync: createSchedule } = useCreateSchedule(scheduleService);
   const { mutateAsync: updateSchedule } = useUpdateSchedule(scheduleService);
   const { mutateAsync: updateScheduleTimes } =
     useUpdateScheduleTimes(scheduleService);
@@ -54,6 +69,37 @@ export function SchedulePage({
     canEdit,
     panelistScheduleService,
   );
+  const {
+    schedulableGroups,
+    isLoading: schedulableLoading,
+  } = useSchedulableTheses(thesisService, canEdit && !!thesisService);
+
+  const handleCreateSchedule = async (dto: CreateScheduleDto) => {
+    try {
+      await createSchedule(dto);
+      const dateLabel = new Date(`${dto.date}T00:00:00`).toLocaleDateString(
+        "en-US",
+        { weekday: "long", month: "long", day: "numeric", year: "numeric" },
+      );
+      showToast({
+        title: dto.replaceExisting ? "Defense rescheduled" : "Defense scheduled",
+        description: `${dateLabel} • ${dto.startTime} – ${dto.endingTime} • ${dto.roomVenue}`,
+        type: "success",
+      });
+    } catch (err) {
+      showToast({
+        title: "Could not create the schedule",
+        description: getApiErrorMessage(
+          err,
+          dto.replaceExisting
+            ? "The new timeslot or a panelist booking conflicts with an existing schedule."
+            : "The timeslot or a panelist booking conflicts with an existing schedule.",
+        ),
+        type: "error",
+      });
+      throw err;
+    }
+  };
 
   const handleUpdateSchedule = async (
     scheduleId: string,
@@ -111,6 +157,10 @@ export function SchedulePage({
       onUpdateScheduleTimes={handleUpdateScheduleTimes}
       onDeleteSchedule={handleDeleteSchedule}
       onCreateNew={onCreateNew}
+      schedulableGroups={thesisService ? schedulableGroups : []}
+      schedulableLoading={schedulableLoading}
+      onCreateSchedule={thesisService ? handleCreateSchedule : undefined}
+      scheduledBy={scheduledBy}
     />
   );
 }

@@ -118,6 +118,109 @@ namespace server.Repositories
                 .AsNoTracking()
                 .FirstOrDefaultAsync(t => t.Id == id);
 
+        public async Task<IEnumerable<Thesis>> GetSchedulableThesesAsync()
+        {
+            // Pending + Revision ("For Revision" in the UI) submissions — both
+            // still need a defense. "Revision" is the stored value set by
+            // UpdateStatusAsync; "For Revision" is tolerated as a legacy/alias
+            // value. For-Revision rows stay listed even when the group already
+            // owns a schedule (see the loop below) so it can be re-booked.
+            var schedulableStatuses = new[] { "Pending", "Revision", "For Revision" };
+            var candidates = await _db.Theses
+                .Include(t => t.ResearchGroup)
+                    .ThenInclude(rg => rg!.Schedules)
+                .Include(t => t.ResearchGroup)
+                    .ThenInclude(rg => rg!.Leader)
+                .Include(t => t.ResearchGroup)
+                    .ThenInclude(rg => rg!.Students)
+                .AsNoTracking()
+                .Where(t => schedulableStatuses.Contains(t.Status!))
+                .ToListAsync();
+            if (candidates.Count == 0) return [];
+
+            // Legacy rows have no Thesis.GroupId — resolve the group through
+            // the uploader student (the Leader who submitted the thesis).
+            var uploaderIds = candidates
+                .Where(t => t.ResearchGroup is null && !string.IsNullOrWhiteSpace(t.UploadedById))
+                .Select(t => t.UploadedById)
+                .Distinct()
+                .ToList();
+
+            var uploaderGroups = new Dictionary<string, Guid>();
+            if (uploaderIds.Count > 0)
+            {
+                uploaderGroups = await _db.Students
+                    .AsNoTracking()
+                    .Where(s => uploaderIds.Contains(s.Id) && s.GroupId != null)
+                    .Select(s => new { s.Id, GroupId = s.GroupId!.Value })
+                    .ToDictionaryAsync(x => x.Id, x => x.GroupId);
+            }
+
+            // Groups already loaded through the navigation + any fallback groups.
+            var groups = candidates
+                .Select(t => t.ResearchGroup)
+                .Where(rg => rg is not null)
+                .Cast<ResearchGroup>()
+                .GroupBy(rg => rg.Id)
+                .ToDictionary(g => g.Key, g => g.First());
+
+            var missingGroupIds = candidates
+                .Where(t => t.ResearchGroup is null)
+                .Select(t => t.GroupId
+                    ?? (uploaderGroups.TryGetValue(t.UploadedById, out var fallback) ? fallback : (Guid?)null))
+                .Where(id => id.HasValue)
+                .Select(id => id!.Value)
+                .Distinct()
+                .Where(id => !groups.ContainsKey(id))
+                .ToList();
+
+            if (missingGroupIds.Count > 0)
+            {
+                var loadedGroups = await _db.ResearchGroups
+                    .Include(rg => rg.Schedules)
+                    .Include(rg => rg.Leader)
+                    .Include(rg => rg.Students)
+                    .AsNoTracking()
+                    .Where(rg => missingGroupIds.Contains(rg.Id))
+                    .ToListAsync();
+                foreach (var group in loadedGroups) groups[group.Id] = group;
+            }
+
+            var result = new List<Thesis>();
+            foreach (var thesis in candidates)
+            {
+                var groupId = thesis.GroupId
+                    ?? (uploaderGroups.TryGetValue(thesis.UploadedById, out var fallbackId)
+                        ? fallbackId
+                        : (Guid?)null);
+                if (groupId is not Guid resolvedId) continue;
+                if (!groups.TryGetValue(resolvedId, out var group)) continue;
+
+                // One schedule per group (CreateSchedule would 409). Exception:
+                // a For-Revision thesis keeps its place in the rail even when
+                // the group is already booked — the defense has to be re-held
+                // after the revisions, and a drop replaces that booking.
+                var isRevision =
+                    string.Equals(thesis.Status?.Trim(), "Revision", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(thesis.Status?.Trim(), "For Revision", StringComparison.OrdinalIgnoreCase);
+                if (group.Schedules.Count > 0 && !isRevision) continue;
+
+                // Attach the resolved group so the DTO mapping reads Leader /
+                // Institute / Authors / Schedules without a second round-trip.
+                thesis.GroupId = resolvedId;
+                thesis.ResearchGroup = group;
+                result.Add(thesis);
+            }
+
+            // One card per group even if legacy data holds more than one
+            // schedulable thesis for the same group.
+            return result
+                .GroupBy(t => t.GroupId)
+                .Select(g => g.First())
+                .OrderBy(t => t.SubmittedAt ?? DateTime.MaxValue)
+                .ToList();
+        }
+
         public async Task<Thesis?> GetByGroupIdAsync(Guid groupId)
             // Same loaded graph as GetThesisByIdAsync — powers GET /thesis/my.
             => await _db.Theses
@@ -379,6 +482,12 @@ namespace server.Repositories
                     existing.PineconeStatus = "None";
                     break;
                 case "Revision":
+                case "For Revision":
+                    // Stamp the revision stage. Schedule deletion rebuilds the
+                    // pre-schedule status from these stamps; without this one a
+                    // For-Revision thesis reverted to "Rejected" (its only
+                    // stamp) instead of returning to the pending rail.
+                    existing.RevisionAt = DateTime.UtcNow;
                     existing.PineconeStatus = "None";
                     break;
                 case "Indexed":

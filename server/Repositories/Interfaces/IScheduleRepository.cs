@@ -11,7 +11,7 @@ namespace server.Repositories.Interfaces
         Task<Schedule?> GetScheduleByGroupIdAsync(Guid groupId);
 
 
-        Task<bool> CreateScheduleAsync(Schedule schedule);
+        Task<bool> CreateScheduleAsync(Schedule schedule, bool replaceExisting = false);
 
         Task<bool> UpdateScheduleAsync(Schedule schedule);
 

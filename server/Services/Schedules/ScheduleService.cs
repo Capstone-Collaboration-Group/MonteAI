@@ -123,7 +123,7 @@ namespace server.Services.Schedules
             createSchedule.Panelists = createDto.Panelists
                 .Select(p => _mapper.Map<PanelistSchedule>(p))
                 .ToList();
-            var result = await _repo.CreateScheduleAsync(createSchedule);
+            var result = await _repo.CreateScheduleAsync(createSchedule, createDto.ReplaceExisting);
 
             if (result)
                 await NotifyDefenseAsync(

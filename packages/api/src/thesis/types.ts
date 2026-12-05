@@ -9,7 +9,8 @@ import type {
     CreateAnnotationDto,
     ResolveAnnotationDto,
     ThesisVersion,
-    ThesisProgram
+    ThesisProgram,
+    SchedulableThesisDto
 } from "@monteai/types";
 export interface ThesisService { 
     submitThesis(dto: SubmitThesisDto, file: File): Promise<ThesisResponseDto>;
@@ -23,6 +24,12 @@ export interface ThesisService {
     getThesis(thesisId: string): Promise<ThesisResponseDto | null>;
     /** The caller's own group thesis (GET /thesis/my); null/404 = not submitted yet. */
     getMyThesis(): Promise<ThesisResponseDto | null>;
+    /**
+     * Pending and "For Revision" submissions whose research group has no
+     * schedule yet (GET /thesis/schedulable). Admin/ProgramHead only — feeds
+     * the drag-and-drop scheduling panel.
+     */
+    getSchedulableTheses(): Promise<SchedulableThesisDto[]>;
     /** @param program Optional academic-program filter (ICS / IBE / ITE); omitted/unknown returns unfiltered. */
     getTheses(program?: ThesisProgram): Promise<ThesisResponseDto[]>;
     /**
