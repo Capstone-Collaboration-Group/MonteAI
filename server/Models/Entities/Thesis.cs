@@ -41,6 +41,14 @@ namespace server.Models.Entities
         public DateTime? ApprovedAt { get; set; }
         public DateTime? RejectedAt { get; set; }
         public DateTime? IndexedAt { get; set; }
+        /// <summary>
+        /// When the thesis was last sent back "For Revision". There was no
+        /// stamp for this stage, so deleting a schedule rebuilt the pre-schedule
+        /// status from the other stamps and a Revision thesis came back as
+        /// "Rejected" (RejectedAt was often its only stamp). Stamped by
+        /// UpdateStatusAsync, read by ScheduleRepository's rollback.
+        /// </summary>
+        public DateTime? RevisionAt { get; set; }
         public DateTime UpdatedAt { get; set; }
     }
 }
