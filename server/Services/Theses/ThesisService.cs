@@ -223,6 +223,49 @@ namespace server.Services.Theses
             return null;
         }
 
+        public async Task<IReadOnlyList<SchedulableThesisDto>> GetSchedulableAsync()
+        {
+            var theses = await _thesisRepo.GetSchedulableThesesAsync();
+
+            return theses.Select(thesis =>
+            {
+                var group = thesis.ResearchGroup;
+                // Oldest booking wins when legacy data holds more than one — a
+                // drop replaces them all, and the card only shows one line.
+                var existingSchedule = group?.Schedules
+                    .OrderBy(s => s.Date)
+                    .ThenBy(s => s.StartTime)
+                    .FirstOrDefault();
+
+                return new SchedulableThesisDto
+                {
+                    ThesisId = thesis.Id,
+                    GroupId = group?.Id ?? thesis.GroupId ?? Guid.Empty,
+                    Title = thesis.Title,
+                    Status = thesis.Status,
+                    GroupName = group?.GroupName ?? string.Empty,
+                    ResearchTitle = group?.ResearchTitle ?? string.Empty,
+                    Institute = group?.Leader?.Institute,
+                    LeaderId = group?.LeaderId ?? string.Empty,
+                    LeaderName = group?.Leader is not null
+                        ? ThesisAuthorNames.FormatPersonName(group.Leader)
+                        : string.Empty,
+                    LeaderProgram = group?.Leader?.Program,
+                    LeaderSection = group?.Leader?.Section is char section && section != '\0'
+                        ? section.ToString()
+                        : null,
+                    Authors = ThesisAuthorNames.FromResearchGroup(group),
+                    SubmittedAt = thesis.SubmittedAt,
+                    UploadedById = thesis.UploadedById,
+                    ExistingScheduleId = existingSchedule?.ScheduleId,
+                    ExistingScheduleDate = existingSchedule?.Date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                    ExistingScheduleStartTime = existingSchedule?.StartTime.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture),
+                    ExistingScheduleEndingTime = existingSchedule?.EndingTime.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture),
+                    ExistingScheduleRoom = existingSchedule?.RoomVenue,
+                };
+            }).ToList();
+        }
+
         private async Task<ThesisResponseDto> ToResponseWithAbstractsAsync(ThesisEntity thesis)
         {
             var dto = _mapper.Map<ThesisResponseDto>(thesis);
