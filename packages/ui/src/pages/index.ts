@@ -8,3 +8,5 @@ export * from "./PanelistPage";
 export * from "./ChatPage";
 export * from "./ThesisPDFViewer";
 export * from "./ResearchGroupPage";
+export * from "./DashboardPage";
+export * from "./ThesesManagementPage";
