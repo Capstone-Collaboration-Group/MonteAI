@@ -54,6 +54,10 @@ const institutes = [
   "ibe", "ics", "ite"
 ];
 
+// Mock thesis ids that actually exist in mockThesisService, so the defense
+// sheet's research-title link opens a readable thesis in dev/mock mode.
+const mockThesisIds = ["t1", "t2"];
+
 
 function randomInt(min: number, max: number): number {
   return Math.floor(Math.random() * (max - min + 1)) + min;
@@ -128,6 +132,7 @@ function buildSeed(): ScheduleResponseDto[] {
       startTime,
       endingTime: endTime,
       roomVenue,
+      thesisId: mockThesisIds[i % mockThesisIds.length],
       researchGroup: {
         id: `g${i + 1}`,
         groupName: groupNames[groupIndex],
