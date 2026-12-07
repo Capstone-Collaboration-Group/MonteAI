@@ -44,6 +44,11 @@ namespace server.Repositories
         ///     over the Faculties table so it translates in one SQL statement.
         ///  2. Student / Faculty callers only see published (Indexed) rows —
         ///     except their own submission, so they can keep tracking it.
+        ///     A Faculty member who sits on a defense panel also sees that
+        ///     group's thesis (Scheduled/under review), which is what they
+        ///     review before the proceedings.
+        ///     Panelist / Guest reviewers see the published catalog plus any
+        ///     thesis whose defense they are assigned to (PanelistSchedule).
         ///     ProgramHead sees every status but is not exempt from rule 1.
         /// </summary>
         private IQueryable<Thesis> ApplyVisibility(IQueryable<Thesis> query, ThesisCaller? caller)
@@ -56,15 +61,38 @@ namespace server.Repositories
                 t.GroupId != null ||
                 !_db.Faculties.Any(f => f.Id == t.UploadedById));
 
-            if (caller.IsStudent || caller.IsFaculty)
+            if (caller.IsStudent)
             {
                 query = query.Where(t =>
                     t.Status == "Indexed" ||
                     t.PineconeStatus == "Indexed" ||
-                    (caller.IsStudent
-                        ? t.ResearchGroup != null &&
-                          t.ResearchGroup.Students.Any(student => student.Id == caller.Id)
-                        : t.UploadedById == caller.Id));
+                    (t.ResearchGroup != null &&
+                     t.ResearchGroup.Students.Any(student => student.Id == caller.Id)));
+            }
+            else if (caller.IsFaculty)
+            {
+                // Own uploads, the published catalog, every defense this
+                // faculty member sits on, and the groups they advise (draft
+                // manuscripts are reviewed before the defense).
+                query = query.Where(t =>
+                    t.Status == "Indexed" ||
+                    t.PineconeStatus == "Indexed" ||
+                    t.UploadedById == caller.Id ||
+                    (t.ResearchGroup != null &&
+                     (t.ResearchGroup.AdviserId == caller.Id ||
+                      t.ResearchGroup.Schedules.Any(schedule =>
+                          schedule.Panelists.Any(panelist => panelist.PanelistId == caller.Id)))));
+            }
+            else if (caller.IsReviewer)
+            {
+                // Review-only accounts (internal panelist / guest) browse the
+                // published catalog, plus the group they sit on the panel for.
+                query = query.Where(t =>
+                    t.Status == "Indexed" ||
+                    t.PineconeStatus == "Indexed" ||
+                    (t.ResearchGroup != null &&
+                     t.ResearchGroup.Schedules.Any(schedule =>
+                         schedule.Panelists.Any(panelist => panelist.PanelistId == caller.Id))));
             }
 
             return query;
