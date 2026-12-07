@@ -478,11 +478,14 @@ export function ThesisPDFViewerPage({
     });
   }, [thesisId, generateProceedings]);
 
+  // Only schedulers need the panelist pool. Fetching it for every viewer made
+  // Faculty/Student/Guest sessions request the pool (and, on hosts without the
+  // managed endpoint, the Admin-only list) for a form they cannot open.
   const { data: panelistPool } = usePanelistPool(
     facultyService,
     programHeadService,
     adminService,
-    true,
+    canSchedule && (effectiveRole === "admin" || effectiveRole === "program_head"),
     panelistScheduleService,
   );
   const { mutateAsync: createSchedule } = useCreateSchedule(scheduleService);
