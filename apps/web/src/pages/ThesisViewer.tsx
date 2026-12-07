@@ -37,12 +37,11 @@ export default function ThesisViewer() {
     scheduleService={scheduleService}
     panelistScheduleService={panelistScheduleService}
       role={toViewerRole(profile?.role)}
-      // ProgramHead schedules are desktop-only — no create/edit on the web.
-      // Guest and internal panelist accounts are review-only.
+      // Scheduling is Admin/ProgramHead on the server (ScheduleController).
+      // Students get the revision action; Faculty and review-only accounts
+      // get neither.
       canSchedule={
-        profile?.role !== "ProgramHead" &&
-        profile?.role !== "Guest" &&
-        profile?.role !== "Panelist"
+        profile?.role === "Admin" || profile?.role === "ProgramHead"
       }
       // Ownership for the delete button: leader of THIS thesis's group only.
       isGroupLeader={profile?.role === "Student" && profile.position === "Leader"}

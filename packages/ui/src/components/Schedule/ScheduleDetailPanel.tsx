@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { X, MapPin, Clock, Users, Pencil, Trash2 } from "lucide-react";
+import { ExternalLink, X, MapPin, Clock, Users, Pencil, Trash2 } from "lucide-react";
 import type { ScheduleResponseDto } from "@monteai/types";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 
@@ -14,6 +14,12 @@ interface ScheduleDetailPanelProps {
   canDelete?: boolean;
   /** Fires when the admin confirms deletion of the shown schedule. */
   onDelete?: (schedule: ScheduleResponseDto) => void;
+  /**
+   * Opens the defense's thesis in the app's viewer. Hosts pass their own
+   * router (web `/thesis/view/:id`, desktop HashRouter). Omit to render the
+   * research title as plain text.
+   */
+  onOpenThesis?: (thesisId: string) => void;
 }
 
 /** "Juan D. Cruz Jr." → "JC" (falls back cleanly for raw ids). */
@@ -32,8 +38,13 @@ export function ScheduleDetailPanel({
   onEdit,
   canDelete = false,
   onDelete,
+  onOpenThesis,
 }: ScheduleDetailPanelProps) {
   const [confirmOpen, setConfirmOpen] = useState(false);
+
+  // The defense's thesis, resolved server-side from the research group.
+  // Null when the group has not submitted a manuscript yet.
+  const thesisId = schedule?.thesisId ?? null;
 
   function handleConfirmDelete() {
     if (schedule && onDelete) {
@@ -86,9 +97,24 @@ export function ScheduleDetailPanel({
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <p className="text-label-sm font-label-sm text-outline">Research Title</p>
-                    <p className="text-body-sm font-body-sm font-bold truncate">
-                      {schedule.researchGroup.researchTitle}
-                    </p>
+                    {thesisId && onOpenThesis ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenThesis(thesisId)}
+                        title={schedule.researchGroup.researchTitle}
+                        aria-label={`Open the thesis: ${schedule.researchGroup.researchTitle}`}
+                        className="flex w-full items-center gap-1 rounded-sm text-left text-body-sm font-body-sm font-bold text-primary underline decoration-primary/40 underline-offset-2 transition-colors hover:decoration-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                      >
+                        <span className="truncate">
+                          {schedule.researchGroup.researchTitle}
+                        </span>
+                        <ExternalLink aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                      </button>
+                    ) : (
+                      <p className="truncate text-body-sm font-body-sm font-bold">
+                        {schedule.researchGroup.researchTitle}
+                      </p>
+                    )}
                   </div>
                   <div>
                     <p className="text-label-sm font-label-sm text-outline">Group Leader</p>

@@ -11,12 +11,21 @@ export const analyticsKeys = {
   suggestions: (limit: number) => ["analytics", "suggestions", limit] as const,
 };
 
-/** Rolling-window overview: totals, top queries, top accessed theses. */
-export function useAnalyticsOverview(analyticsService: AnalyticsService, days = 30) {
+/**
+ * Rolling-window overview: totals, top queries, top accessed theses.
+ * The endpoint is Admin-only on the server, so non-Admin dashboards pass
+ * `enabled: false` to render without a guaranteed 403.
+ */
+export function useAnalyticsOverview(
+  analyticsService: AnalyticsService,
+  days = 30,
+  enabled = true,
+) {
   return useQuery({
     queryKey: analyticsKeys.overview(days),
     queryFn: () => analyticsService.getOverview(days),
     staleTime: 60 * 1000,
+    enabled,
   });
 }
 

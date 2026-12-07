@@ -24,7 +24,13 @@ export function AccountSettings({ userService }: AccountSettingsProps) {
   const [institute, setInstitute] = useState("");
 
   const isStudent = profile?.role === "Student";
-  const showInstitute = profile != null && profile.role !== "Admin";
+  // Managed reviewer accounts (internal Panelist / Guest) get their institute
+  // from the staff provisioning form; Guest accounts are "External", which is
+  // not a selectable institute, so the field is hidden for them.
+  const isManagedReviewer =
+    profile?.role === "Panelist" || profile?.role === "Guest";
+  const showInstitute =
+    profile != null && profile.role !== "Admin" && !isManagedReviewer;
   const locked = isStudent; // Verified students cannot modify personal information.
 
   useEffect(() => {

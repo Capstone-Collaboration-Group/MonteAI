@@ -33,6 +33,9 @@ export default function ThesisViewer() {
         scheduleService={scheduleService}
         panelistScheduleService={panelistScheduleService}
         role={toViewerRole(profile?.role)}
+        // Only the roles the server accepts may schedule a defense. Web
+        // passes the same policy; Guests/Panelists/Faculty get no action.
+        canSchedule={profile?.role === "Admin" || profile?.role === "ProgramHead"}
         // Ownership for the delete button: leader of THIS thesis's group only.
         isGroupLeader={profile?.role === "Student" && profile.position === "Leader"}
         currentGroupId={

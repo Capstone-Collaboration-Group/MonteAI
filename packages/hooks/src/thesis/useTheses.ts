@@ -87,6 +87,21 @@ export function useUpdateThesis(thesisService: ThesisService) {
         });
 }
 
+// Moderation (request revision / reject for Program Heads, plus the
+// Admin-only Approved/Indexed transitions). Kept separate from
+// useUpdateThesis so catalog action handlers share one invalidation path.
+export function useUpdateThesisStatus(thesisService: ThesisService) {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: ({ thesisId, status }: { thesisId: string; status: string }) =>
+            thesisService.updateThesisStatus(thesisId, status),
+        onSuccess: (_data, variables) => {
+            queryClient.invalidateQueries({ queryKey: thesesKeys.all });
+            queryClient.invalidateQueries({ queryKey: thesesKeys.detail(variables.thesisId) });
+        },
+    });
+}
+
 // Full-CRUD delete (Admin-only server endpoint). Errors rethrow (403/409/500)
 // so callers can surface them; on success the thesis is gone entirely, so the
 // list and its detail entry are both invalidated.

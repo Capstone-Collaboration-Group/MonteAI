@@ -43,6 +43,12 @@ interface SchedulePageProps {
   adminService?: AdminService;
   /** Preferred pool source — includes internal panelist and guest accounts. */
   panelistScheduleService?: PanelistScheduleService;
+  /**
+   * Opens a defense's thesis in the host app's viewer. Receives the thesis id
+   * resolved server-side on the schedule; the detail panel's research title
+   * becomes a link when this is supplied.
+   */
+  onOpenThesis?: (thesisId: string) => void;
 }
 
 export function SchedulePage({
@@ -55,6 +61,7 @@ export function SchedulePage({
   programHeadService,
   adminService,
   panelistScheduleService,
+  onOpenThesis,
 }: SchedulePageProps) {
   const { data: schedules = [], isLoading } = useSchedules(scheduleService);
   const { mutateAsync: createSchedule } = useCreateSchedule(scheduleService);
@@ -161,6 +168,7 @@ export function SchedulePage({
       schedulableLoading={schedulableLoading}
       onCreateSchedule={thesisService ? handleCreateSchedule : undefined}
       scheduledBy={scheduledBy}
+      onOpenThesis={onOpenThesis}
     />
   );
 }

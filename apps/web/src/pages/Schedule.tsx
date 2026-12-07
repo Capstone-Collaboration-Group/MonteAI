@@ -1,3 +1,4 @@
+import { useNavigate } from "react-router-dom";
 import { SchedulePage } from "@monteai/ui";
 import { useUserProfile } from "@monteai/hooks";
 import { scheduleService } from "../lib/scheduleService";
@@ -8,19 +9,18 @@ import { adminService } from "../lib/adminService";
 import { panelistScheduleService } from "../lib/panelistScheduleService";
 import { profileService } from "../lib/authService";
 
-// Admin-only editing on the web — program heads get the view-only calendar
-// here; their edit-schedule feature lives in the desktop app only (see
-// apps/desktop/src/renderer/pages/Schedule.tsx, which keeps Admin ||
-// ProgramHead for ScheduleController's Admin,ProgramHead write policy).
+// Schedule writes are Admin/ProgramHead on the server (ScheduleController),
+// so both roles get the editable calendar on the web workspace.
 // Creation also lives in the thesis viewer's "Schedule For Defense" action.
 export default function Schedule() {
+  const navigate = useNavigate();
   const { profile, isLoading } = useUserProfile(profileService);
 
   if (isLoading || !profile) {
     return <p>Loading...</p>;
   }
 
-  const canEdit = profile.role === "Admin";
+  const canEdit = profile.role === "Admin" || profile.role === "ProgramHead";
 
   return (
     <SchedulePage
@@ -32,6 +32,8 @@ export default function Schedule() {
       programHeadService={programHeadService}
       adminService={adminService}
       panelistScheduleService={panelistScheduleService}
+      // The detail panel's research title opens the defense's thesis.
+      onOpenThesis={(thesisId) => navigate(`/thesis/view/${thesisId}`)}
     />
   );
 }

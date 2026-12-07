@@ -80,6 +80,11 @@ interface ScheduleCalendarProps {
   onCreateSchedule?: (dto: CreateScheduleDto) => void | Promise<unknown>;
   /** Uid recorded as the schedule's creator. */
   scheduledBy?: string;
+  /**
+   * Opens the defense's thesis in the app's viewer (detail panel's research
+   * title). Router-agnostic: the host supplies the navigation.
+   */
+  onOpenThesis?: (thesisId: string) => void;
 }
 
 const WEEKDAY_LABELS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
@@ -118,6 +123,7 @@ export function ScheduleCalendar({
   schedulableLoading = false,
   onCreateSchedule,
   scheduledBy = "",
+  onOpenThesis,
 }: ScheduleCalendarProps) {
   const [view, setView] = useState<ViewType>("week");
   const [currentDate, setCurrentDate] = useState(new Date());
@@ -995,6 +1001,7 @@ export function ScheduleCalendar({
           void onDeleteSchedule?.(schedule.scheduleId);
           setSelectedSchedule(null);
         }}
+        onOpenThesis={onOpenThesis}
       />
 
       <ScheduleEditModal

@@ -4,6 +4,7 @@ import { Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { Text } from '@/components/ui/ScaledText';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useRouter, type Href } from 'expo-router';
 import type { ScheduleResponseDto } from '@monteai/types';
 import { useThemeColor } from '@/hooks/use-theme-color';
 import { FontSize, Radius, Spacing } from '@/constants/theme';
@@ -53,6 +54,7 @@ function FactRow({ icon, label, value, iconColor, labelColor, valueColor }: Fact
  */
 export function ScheduleDefenseModal({ schedule, onClose }: ScheduleDefenseModalProps) {
   const visible = schedule !== null;
+  const router = useRouter();
   const translateY = useRef(new Animated.Value(SHEET_HIDDEN_OFFSET)).current;
   const overlayOpacity = useRef(new Animated.Value(0)).current;
   const insets = useSafeAreaInsets();
@@ -101,6 +103,19 @@ export function ScheduleDefenseModal({ schedule, onClose }: ScheduleDefenseModal
     : '';
   const panelists = display?.panelists ?? [];
 
+  // The defense's thesis — resolved server-side from the research group. The
+  // title opens the mobile thesis reader, which is what a panelist assigned to
+  // this defense needs to review the manuscript.
+  const thesisId = display?.thesisId ?? null;
+
+  const openThesis = () => {
+    if (!thesisId) return;
+    // Close first so the sheet is not left mounted (and re-shown) when the
+    // reader is popped back to the schedule tab.
+    onClose();
+    router.push(`/thesis/${thesisId}` as Href);
+  };
+
   return (
     <View style={s.container} pointerEvents={visible ? 'box-none' : 'none'}>
       <Animated.View style={[s.backdrop, { opacity: overlayOpacity }]}>
@@ -144,9 +159,23 @@ export function ScheduleDefenseModal({ schedule, onClose }: ScheduleDefenseModal
                 </View>
                 <View style={s.groupMeta}>
                   <Text style={[s.label, { color: body }]}>Research Title</Text>
-                  <Text style={[s.groupValue, { color: heading }]}>
-                    {display.researchGroup.researchTitle}
-                  </Text>
+                  {thesisId ? (
+                    <Pressable
+                      onPress={openThesis}
+                      accessibilityRole="link"
+                      accessibilityLabel={`Open the thesis: ${display.researchGroup.researchTitle}`}
+                      accessibilityHint="Opens the thesis viewer"
+                      style={({ pressed }) => [s.titleLink, pressed && s.pressed]}>
+                      <Text style={[s.groupValue, s.titleLinkText, { color: heading }]}>
+                        {display.researchGroup.researchTitle}
+                      </Text>
+                      <MaterialIcons name="chevron-right" size={20} color={primary} />
+                    </Pressable>
+                  ) : (
+                    <Text style={[s.groupValue, { color: heading }]}>
+                      {display.researchGroup.researchTitle}
+                    </Text>
+                  )}
                   <Text style={[s.label, { color: body }]}>Group Leader</Text>
                   <Text style={[s.groupValue, { color: heading }]}>
                     {display.researchGroup.leaderName || display.researchGroup.leaderId}
@@ -267,6 +296,17 @@ const s = StyleSheet.create({
   groupMeta: { gap: 2 },
   label: { fontSize: FontSize.xs, opacity: 0.8 },
   groupValue: { fontSize: FontSize.sm, fontWeight: '600', marginBottom: Spacing.xs },
+  /** Research title → thesis viewer. Chevron + underline mark it as a link. */
+  titleLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+  },
+  titleLinkText: {
+    flex: 1,
+    textDecorationLine: 'underline',
+  },
+  pressed: { opacity: 0.7 },
   labelUppercase: {
     fontSize: 11,
     fontWeight: '700',
