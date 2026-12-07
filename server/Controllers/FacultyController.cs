@@ -13,7 +13,9 @@ namespace server.Controllers
 {
     [ApiController]
     [Route("api/v1/[controller]")]
-    [Authorize(Roles ="Admin, Faculty, ProgramHead")]
+    // Admin/Faculty/ProgramHead only. No space after the commas: the role
+    // strings are matched verbatim against the token's role claim.
+    [Authorize(Roles ="Admin,Faculty,ProgramHead")]
     public class FacultyController
     (   IFacultyService _service,
         ILogger<FacultyController> _logger
