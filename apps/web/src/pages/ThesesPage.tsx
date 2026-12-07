@@ -1,29 +1,27 @@
-// apps/web/src/pages/student/Theses.tsx
-import { ThesisCatalogPage } from "@monteai/ui";
-import { useUserProfile } from "@monteai/hooks";
-import { programFromInstitute } from "@monteai/types";
-import { thesisService } from "../lib/thesisService";
-import { profileService } from "../lib/authService";
+// apps/web/src/pages/ThesesPage.tsx
+//
+// Role-aware catalog shared with the desktop console: Admin gets full thesis
+// management, Program Head gets moderation, and students/faculty/panelists
+// keep the read-only catalog they had before.
 import { useNavigate } from "react-router-dom";
+import { ThesesManagementPage } from "@monteai/ui";
+import { useUserProfile } from "@monteai/hooks";
+import { profileService } from "../lib/authService";
+import { thesisService } from "../lib/thesisService";
 
 export default function Theses() {
   const navigate = useNavigate();
-
-  // Institute filter seeds from the account's own institute (Admins have none
-  // → All Institutes). Gate on profile load: ThesisCatalogPage captures
-  // initialProgram in state at mount, so it must be right on first render.
   const { profile, isLoading } = useUserProfile(profileService);
+
+  // Gate on profile load: ThesisCatalogPage captures initialProgram in state
+  // at mount, so the institute seed must be right on first render.
   if (isLoading) return null;
 
-  // Admin (and any profile variant without the field) → null → All Institutes.
-  const institute = profile && "institute" in profile ? profile.institute : null;
-
   return (
-    <ThesisCatalogPage
+    <ThesesManagementPage
       thesisService={thesisService}
+      profile={profile}
       onViewDetails={(thesisId) => navigate(`/thesis/view/${thesisId}`)}
-      initialProgram={programFromInstitute(institute)}
-      // no allowedActions, no onThesisAction — web is read-only
     />
   );
 }
