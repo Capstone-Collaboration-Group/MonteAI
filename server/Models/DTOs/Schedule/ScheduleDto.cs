@@ -92,6 +92,15 @@ namespace server.Models.DTOs.Schedule
 
         public ResearchGroupResponseDto? ResearchGroup { get; set; }
 
+        /// <summary>
+        /// The thesis this defense belongs to, resolved by the service layer
+        /// from the schedule's research group (legacy submissions fall back to
+        /// the group leader's own upload). Mobile uses it to deep-link the
+        /// defense sheet's title into the thesis viewer. Null when the group
+        /// has not submitted a manuscript yet.
+        /// </summary>
+        public Guid? ThesisId { get; set; }
+
         public DateOnly Date { get; set; }
 
         public TimeOnly StartTime { get; set; }
