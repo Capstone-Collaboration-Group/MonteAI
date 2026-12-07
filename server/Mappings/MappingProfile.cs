@@ -136,7 +136,10 @@ namespace server.Mappings
             CreateMap<UpdateReviewDto, Review>();
 
             // Schedule
-            CreateMap<Schedule, ScheduleResponseDto>();
+            CreateMap<Schedule, ScheduleResponseDto>()
+                // Resolved by ScheduleService (one batched lookup per request),
+                // not by AutoMapper: Schedule has no Thesis navigation.
+                .ForMember(dest => dest.ThesisId, opt => opt.Ignore());
             CreateMap<CreateScheduleDto, Schedule>()
                 .ForMember(dest => dest.Panelists, opt => opt.Ignore());
 
