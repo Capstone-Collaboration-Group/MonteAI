@@ -18,6 +18,9 @@ import {
   Book,
   Megaphone,
   CalendarDays,
+  LayoutDashboard,
+  GraduationCap,
+  Gavel,
 } from "lucide-react"; // Imported LogOut
 import CdmLogo from "../../assets/cdm-logo.png";
 
@@ -37,6 +40,11 @@ import { chatService } from "../../lib/chat/chatService";
 import { notificationService } from "../../lib/notificationService";
 import { researchGroupService } from "../../lib/researchGroupService";
 import { auth } from "../../lib/firebase";
+import {
+  canSubmitThesisRole,
+  isReviewOnlyRole,
+  isStaffRole,
+} from "../../lib/access";
 
 // Deep links for notification clicks — each app maps targetType to its router.
 function notificationRoute(targetType: string): string | null {
@@ -69,8 +77,11 @@ function AppSidebar({
   const { user } = useAuth();
   // Guest and internal panelist accounts are review-only: they can browse and
   // comment on theses but cannot submit, manage groups, or edit schedules.
-  const reviewOnly =
-    profile?.role === "Guest" || profile?.role === "Panelist";
+  const reviewOnly = isReviewOnlyRole(profile?.role);
+  // Admin + ProgramHead management surface (Dashboard / Faculty / Panelists).
+  const staff = isStaffRole(profile?.role);
+  // Only students and faculty own a manuscript submission.
+  const canSubmitThesis = canSubmitThesisRole(profile?.role);
 
   // 2. Fetch the signed-in user's chat sessions (sorted latest-first)
   const {
@@ -299,17 +310,60 @@ function AppSidebar({
       </div>
 
       <Sidebar.Nav className="gap-0.5">
- 
+        {/* Administration — Admin + ProgramHead only (RBAC mirrors the API). */}
+        {staff && (
+          <>
+            {!collapsed && (
+              <p className="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-on-surface-variant">
+                Administration
+              </p>
+            )}
+            <NavLink to="/dashboard" onClick={onClose}>
+              {({ isActive }) => (
+                <Sidebar.Item
+                  icon={<LayoutDashboard className="h-4 w-4" />}
+                  label="Dashboard"
+                  active={isActive}
+                />
+              )}
+            </NavLink>
+            <NavLink to="/faculty" onClick={onClose}>
+              {({ isActive }) => (
+                <Sidebar.Item
+                  icon={<GraduationCap className="h-4 w-4" />}
+                  label="Faculty"
+                  active={isActive}
+                />
+              )}
+            </NavLink>
+            <NavLink to="/panelist" onClick={onClose}>
+              {({ isActive }) => (
+                <Sidebar.Item
+                  icon={<Gavel className="h-4 w-4" />}
+                  label="Panelists"
+                  active={isActive}
+                />
+              )}
+            </NavLink>
+          </>
+        )}
+
+        {!collapsed && (
+          <p className="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-on-surface-variant">
+            Workspace
+          </p>
+        )}
+
         <NavLink to="/theses" onClick={onClose}>
           {({ isActive }) => (
             <Sidebar.Item
               icon={<Search className="h-4 w-4" />}
-              label="Find thesis"
+              label={staff ? "Theses" : "Find thesis"}
               active={isActive}
             />
           )}
         </NavLink>
-        {!reviewOnly && (
+        {canSubmitThesis && (
           <NavLink to="/submit" onClick={onClose}>
             {({ isActive }) => (
               <Sidebar.Item
