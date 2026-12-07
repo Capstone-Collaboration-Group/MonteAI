@@ -10,6 +10,7 @@ import { facultyService } from "../lib/facultyService";
 import { programHeadService } from "../lib/programHeadService";
 import { adminService } from "../lib/adminService";
 import { scheduleService } from "../lib/scheduleService";
+import { panelistScheduleService } from "../lib/panelistScheduleService";
 
 export default function ThesisViewer() {
   const { thesisId } = useParams<{ thesisId: string }>();
@@ -30,7 +31,11 @@ export default function ThesisViewer() {
         programHeadService={programHeadService}
         adminService={adminService}
         scheduleService={scheduleService}
+        panelistScheduleService={panelistScheduleService}
         role={toViewerRole(profile?.role)}
+        // Only the roles the server accepts may schedule a defense. Web
+        // passes the same policy; Guests/Panelists/Faculty get no action.
+        canSchedule={profile?.role === "Admin" || profile?.role === "ProgramHead"}
         // Ownership for the delete button: leader of THIS thesis's group only.
         isGroupLeader={profile?.role === "Student" && profile.position === "Leader"}
         currentGroupId={

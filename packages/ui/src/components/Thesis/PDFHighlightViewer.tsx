@@ -255,7 +255,10 @@ function HighlightOverlay({
     <>
       {pageAnnotations.map((annotation) => {
         const position = parsePosition(annotation.positionJson);
-        if (!position) return null;
+        // General notes (posted from the panel footer) carry "{}" and other
+        // docs may be malformed — anything without a rects array simply has
+        // nothing to draw, it must never crash the overlay.
+        if (!position || !Array.isArray(position.rects)) return null;
 
         return position.rects.map((rect, i) => (
           <div

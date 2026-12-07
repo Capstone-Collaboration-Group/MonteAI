@@ -49,9 +49,47 @@ export interface ThesisResponseDto {
   submitterRole?: SubmitterRole;
 }
 
+/**
+ * Pending / "For Revision" submission whose research group can still be booked
+ * for a defense (GET /thesis/schedulable). One row per schedulable group —
+ * used by the drag-and-drop scheduling panel on the admin / program-head
+ * schedule page.
+ */
+export interface SchedulableThesisDto {
+  thesisId: string;
+  groupId: string;
+  title?: string;
+  /** Raw lifecycle status — "Pending", "Revision" (displayed "For Revision"), … */
+  status?: string;
+  groupName: string;
+  researchTitle: string;
+  institute?: string;
+  leaderId: string;
+  leaderName: string;
+  /** Group leader's program code (e.g. "BSIT") — pending-panel filter. */
+  leaderProgram?: string;
+  /** Group leader's section letter (e.g. "A") — pending-panel filter. */
+  leaderSection?: string;
+  authors: string[];
+  submittedAt?: string;
+  /** Thesis uploader — the student leader the group links through. */
+  uploadedById: string;
+  // ── Existing booking (For-Revision re-scheduling) ────────────────────────
+  // A For-Revision thesis stays in the rail even when its group is already
+  // booked; these describe the booking a drop would replace.
+  existingScheduleId?: string;
+  /** `yyyy-mm-dd` */
+  existingScheduleDate?: string;
+  /** `HH:mm` */
+  existingScheduleStartTime?: string;
+  /** `HH:mm` */
+  existingScheduleEndingTime?: string;
+  existingScheduleRoom?: string;
+}
 
 
-export interface ThesisCatalogCounts { 
+
+export interface ThesisCatalogCounts {
   active: number;
   archived: number;
 }
@@ -151,7 +189,7 @@ export function programFromInstitute(
   );
 }
 
-export interface ThesisSummary { 
+export interface ThesisSummary {
   id: string;
   groupId: string;
   title: string;
@@ -165,8 +203,8 @@ export interface ThesisSummary {
 }
 
 
-export function toThesisSummary(dto: ThesisResponseDto): ThesisSummary { 
-  return { 
+export function toThesisSummary(dto: ThesisResponseDto): ThesisSummary {
+  return {
     id: dto.id,
     groupId: dto.groupId,
     title: dto.title ?? "Untitled",
@@ -196,7 +234,7 @@ export interface IngestThesisResponseDto  {
   status: 'Indexed' | 'Failed';
 }
 
-export interface ThesisVersion { 
+export interface ThesisVersion {
   id: string;
   thesisId: string;
   versionNumber: number;
@@ -216,8 +254,8 @@ export interface ThesisVersion {
  */
 export type AnnotationStatus = "pending" | "approved";
 
-export interface AnnotationResponseDto { 
-  id: string; 
+export interface AnnotationResponseDto {
+  id: string;
   thesisId: string;
   thesisVersionId: string;
   reviewerId: string;
@@ -259,7 +297,7 @@ export interface UpdateAnnotationDto {
   comment: string;
 }
 
-export interface ResolveAnnotationDto { 
+export interface ResolveAnnotationDto {
   isResolved: boolean;
   resolverNote?: string;
 }
@@ -270,9 +308,11 @@ export type ViewerRole = "adviser" | "faculty" | "program_head" | "admin" | "stu
 
 /**
  * Maps the API profile role (UserProfileDto.role: "Student" | "Faculty" |
- * "Admin" | "ProgramHead") onto the viewer vocabulary. Anything unrecognized
- * falls back to "student" — the least-privileged role (view-only, no
- * moderation actions).
+ * "Admin" | "ProgramHead" | "Panelist" | "Guest") onto the viewer
+ * vocabulary. Internal panelists and guest reviewers use the faculty
+ * reviewer UI (comments/reviewer mode) but hold no faculty administration
+ * powers. Anything unrecognized falls back to "student" — the
+ * least-privileged role (view-only, no moderation actions).
  */
 export function toViewerRole(role: string | null | undefined): ViewerRole {
   switch (role) {
@@ -281,6 +321,8 @@ export function toViewerRole(role: string | null | undefined): ViewerRole {
     case "ProgramHead":
       return "program_head";
     case "Faculty":
+    case "Panelist":
+    case "Guest":
       return "faculty";
     case "Student":
     default:

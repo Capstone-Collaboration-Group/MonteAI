@@ -1,4 +1,4 @@
-﻿using AutoMapper;
+using AutoMapper;
 using server.Models.DTOs.PanelistSchedule;
 using server.Models.Entities;
 using server.Repositories.Interfaces;
@@ -30,7 +30,21 @@ namespace server.Services.Schedules
             var result = new List<PanelistResponseDto>();
 
             foreach (var faculty in faculties)
-                result.Add(ToPanelist(faculty.Id, faculty, PanelistType.Faculty, faculty.Institute, null, assignments));
+            {
+                var panelistType = faculty.Role?.Trim().ToLowerInvariant() switch
+                {
+                    "guest" => PanelistType.Guest,
+                    "panelist" => PanelistType.Panelist,
+                    _ => PanelistType.Faculty,
+                };
+                result.Add(ToPanelist(
+                    faculty.Id,
+                    faculty,
+                    panelistType,
+                    faculty.Institute,
+                    null,
+                    assignments));
+            }
 
             foreach (var programHead in programHeads)
                 result.Add(ToPanelist(programHead.Id, programHead, PanelistType.ProgramHead, programHead.Institute, null, assignments));
@@ -78,7 +92,7 @@ namespace server.Services.Schedules
                 IsAssigned = personAssignments.Count > 0
             };
         }
-        
+ 
         public async Task<PanelistScheduleResponseDto?> GetByIdAsync(Guid scheduleId, string panelistId)
         {
             var result = await _repo.GetPanelistScheduleByIdAsync(scheduleId, panelistId);

@@ -18,6 +18,9 @@ import {
   Book,
   Megaphone,
   CalendarDays,
+  LayoutDashboard,
+  GraduationCap,
+  Gavel,
 } from "lucide-react"; // Imported LogOut
 import CdmLogo from "../../assets/cdm-logo.png";
 
@@ -37,6 +40,11 @@ import { chatService } from "../../lib/chat/chatService";
 import { notificationService } from "../../lib/notificationService";
 import { researchGroupService } from "../../lib/researchGroupService";
 import { auth } from "../../lib/firebase";
+import {
+  canSubmitThesisRole,
+  isReviewOnlyRole,
+  isStaffRole,
+} from "../../lib/access";
 
 // Deep links for notification clicks — each app maps targetType to its router.
 function notificationRoute(targetType: string): string | null {
@@ -67,6 +75,13 @@ function AppSidebar({
   // 1. Fetch the dynamic user profile
   const { profile, isLoading } = useUserProfile(profileService);
   const { user } = useAuth();
+  // Guest and internal panelist accounts are review-only: they can browse and
+  // comment on theses but cannot submit, manage groups, or edit schedules.
+  const reviewOnly = isReviewOnlyRole(profile?.role);
+  // Admin + ProgramHead management surface (Dashboard / Faculty / Panelists).
+  const staff = isStaffRole(profile?.role);
+  // Only students and faculty own a manuscript submission.
+  const canSubmitThesis = canSubmitThesisRole(profile?.role);
 
   // 2. Fetch the signed-in user's chat sessions (sorted latest-first)
   const {
@@ -282,60 +297,111 @@ function AppSidebar({
       </Sidebar.Header>
 
       <div className="px-2 pb-2">
-        <Sidebar.NewChatButton
-          onClick={() => { onClose(); navigate("/home"); }}
-          title={collapsed ? "New chat" : undefined}
-          aria-label={collapsed ? "New chat" : undefined}
-        >
-          <Plus className="h-4 w-4" />
-          {!collapsed && "New chat"}
-        </Sidebar.NewChatButton>
+        {!reviewOnly && (
+          <Sidebar.NewChatButton
+            onClick={() => { onClose(); navigate("/home"); }}
+            title={collapsed ? "New chat" : undefined}
+            aria-label={collapsed ? "New chat" : undefined}
+          >
+            <Plus className="h-4 w-4" />
+            {!collapsed && "New chat"}
+          </Sidebar.NewChatButton>
+        )}
       </div>
 
       <Sidebar.Nav className="gap-0.5">
-       
+        {/* Administration — Admin + ProgramHead only (RBAC mirrors the API). */}
+        {staff && (
+          <>
+            {!collapsed && (
+              <p className="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-on-surface-variant">
+                Administration
+              </p>
+            )}
+            <NavLink to="/dashboard" onClick={onClose}>
+              {({ isActive }) => (
+                <Sidebar.Item
+                  icon={<LayoutDashboard className="h-4 w-4" />}
+                  label="Dashboard"
+                  active={isActive}
+                />
+              )}
+            </NavLink>
+            <NavLink to="/faculty" onClick={onClose}>
+              {({ isActive }) => (
+                <Sidebar.Item
+                  icon={<GraduationCap className="h-4 w-4" />}
+                  label="Faculty"
+                  active={isActive}
+                />
+              )}
+            </NavLink>
+            <NavLink to="/panelist" onClick={onClose}>
+              {({ isActive }) => (
+                <Sidebar.Item
+                  icon={<Gavel className="h-4 w-4" />}
+                  label="Panelists"
+                  active={isActive}
+                />
+              )}
+            </NavLink>
+          </>
+        )}
+
+        {!collapsed && (
+          <p className="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-on-surface-variant">
+            Workspace
+          </p>
+        )}
+
         <NavLink to="/theses" onClick={onClose}>
           {({ isActive }) => (
             <Sidebar.Item
               icon={<Search className="h-4 w-4" />}
-              label="Find thesis"
+              label={staff ? "Theses" : "Find thesis"}
               active={isActive}
             />
           )}
         </NavLink>
-        <NavLink to="/submit" onClick={onClose}>
-          {({ isActive }) => (
-            <Sidebar.Item
-              icon={<Book className="h-4 w-4" />}
-              label="Submit Thesis"
-              active={isActive}
-            />
-          )}
-        </NavLink>
-        
+        {canSubmitThesis && (
+          <NavLink to="/submit" onClick={onClose}>
+            {({ isActive }) => (
+              <Sidebar.Item
+                icon={<Book className="h-4 w-4" />}
+                label="Submit Thesis"
+                active={isActive}
+              />
+            )}
+          </NavLink>
+        )}
+ 
         <NavLink to="/announcements" onClick={onClose}>
           {({ isActive }) => (
             <Sidebar.Item icon={<Megaphone className="h-4 w-4" />} label="Announcements" active={isActive} />
           )}
         </NavLink>
-        <NavLink to="/research-groups" onClick={onClose}>
-          {({ isActive }) => (
-            <Sidebar.Item
-              icon={<Users className="h-4 w-4" />}
-              label="Research Groups"
-              active={isActive}
-            />
-          )}
-        </NavLink>
-        <NavLink to="/schedule" onClick={onClose}>
-          {({ isActive }) => (
-            <Sidebar.Item
-              icon={<CalendarDays className="h-4 w-4" />}
-              label="Schedules"
-              active={isActive}
-            />
-          )}
-        </NavLink>
+        {!reviewOnly && (
+          <NavLink to="/research-groups" onClick={onClose}>
+            {({ isActive }) => (
+              <Sidebar.Item
+                icon={<Users className="h-4 w-4" />}
+                label="Research Groups"
+                active={isActive}
+              />
+            )}
+          </NavLink>
+        )}
+        {!reviewOnly && (
+          <NavLink to="/schedule" onClick={onClose}>
+            {({ isActive }) => (
+              <Sidebar.Item
+                icon={<CalendarDays className="h-4 w-4" />}
+                label="Schedules"
+                active={isActive}
+              />
+            )}
+          </NavLink>
+        )}
         <NavLink to="/settings" onClick={onClose}>
           {({ isActive }) => (
             <Sidebar.Item

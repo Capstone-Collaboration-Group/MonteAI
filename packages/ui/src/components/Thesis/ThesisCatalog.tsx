@@ -1,7 +1,8 @@
 // packages/ui/src/components/Thesis/ThesisCatalog.tsx
 import { useEffect, useState } from "react";
 import { toThesisSummary, THESIS_PROGRAMS, instituteMatchesProgram } from "@monteai/types";
-import type { ThesisSummary, ThesisResponseDto, ThesisCatalogCounts, ThesisStatus, ThesisActionType, ThesisProgram } from "@monteai/types";
+import type { ThesisSummary, ThesisResponseDto, ThesisCatalogCounts, ThesisActionType, ThesisProgram } from "@monteai/types";
+import { STATUS_OPTIONS, type StatusFilter } from "./catalogFilters";
 
 import { FeaturedThesisCard } from "./FeaturedThesisCard";
 import { SubmissionHealthCard } from "./SubmissionHealthCard";
@@ -11,8 +12,6 @@ import { Input } from "../Input";
 import { Button } from "../Button";
 import { Alert } from "../common/Alert";
 import { LoaderCircle, Search, UploadCloud, X } from "lucide-react";
-
-type StatusFilter = "None" | ThesisStatus;
 
 /** Status banner for catalog operations (edit/delete results, load failures). */
 export interface CatalogNotice {
@@ -43,14 +42,23 @@ interface ThesisCatalogProps {
    */
   program?: ThesisProgram | null;
   onProgramChange?: (program: ThesisProgram | null) => void;
+  /**
+   * Status filter (None = All statuses). Controlled by the owning page so the
+   * choice survives remounts (skeleton swaps, detail → back navigation);
+   * defaults to "None" when omitted.
+   */
+  statusFilter?: StatusFilter;
+  onStatusFilterChange?: (status: StatusFilter) => void;
+  /**
+   * Search box text — controlled + persisted by the owning page, so a
+   * restored query re-runs on mount instead of starting blank.
+   */
+  search?: string;
+  onSearchChange?: (value: string) => void;
   /** Admin-side registry: show the Student / Faculty / Admin submitter chip. */
   showSubmitter?: boolean;
   // onFilterClick?: () => void;
 }
-// "scheduled" belongs in the dropdown: ThesisStatus, StatusBadge and
-// ACTIONS_BY_STATUS all already handle it — only the options list was missing
-// it, which made Scheduled rows unfilterable.
-const STATUS_OPTIONS: StatusFilter[] = ["None", "pending", "approved", "scheduled", "rejected", "revision", "indexed"];
 const SPARSE_SEARCH_THRESHOLD = 3;
 
 export function ThesisCatalog({
@@ -70,14 +78,21 @@ export function ThesisCatalog({
   searchTheses,
   program = null,
   onProgramChange,
+  statusFilter = "None",
+  onStatusFilterChange,
+  search = "",
+  onSearchChange,
   showSubmitter = false,
   // onFilterClick,  
 }: ThesisCatalogProps) {
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("None");
-  const [search, setSearch] = useState("");
+  // statusFilter/search are controlled (owned by ThesisCatalogPage) so they
+  // survive remounts; only the ephemeral search RESULT state lives here.
   const [searchResults, setSearchResults] = useState<ThesisSummary[] | null>(null);
   const [searchMode, setSearchMode] = useState<"exact" | "semantic" | null>(null);
-  const [searchLoading, setSearchLoading] = useState(false);
+  // A restored (persisted) query starts "loading" so the list shows the
+  // searching state while the debounced search re-runs on mount, instead of
+  // flashing an empty result.
+  const [searchLoading, setSearchLoading] = useState(() => Boolean(search.trim()));
   const [searchComplete, setSearchComplete] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -143,7 +158,7 @@ export function ThesisCatalog({
   }, [debouncedSearch, searchTheses]);
 
   const handleSearchChange = (value: string) => {
-    setSearch(value);
+    onSearchChange?.(value);
     setDebouncedSearch("");
     setSearchResults(null);
     setSearchMode(null);
@@ -236,7 +251,9 @@ export function ThesisCatalog({
                 <select
                   aria-label="Filter by status"
                   value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+                  onChange={(e) =>
+                    onStatusFilterChange?.(e.target.value as StatusFilter)
+                  }
                   className="rounded-full bg-surface-container-low"
                 >
                   {STATUS_OPTIONS.map((s) => (

@@ -1,3 +1,4 @@
+using FirebaseAdmin.Auth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -15,7 +16,7 @@ namespace server.Controllers
     [Route("api/v1/[controller]")]
     [Authorize]
     public class AuthController : ControllerBase
-    { 
+    {
         private const string CurrentPrivacyNoticeVersion = "2026-10-23";
         private const string CurrentTermsVersion = "2026-10-23";
 
@@ -154,7 +155,7 @@ namespace server.Controllers
 
             if(!email.EndsWith("@pnm.edu.ph", StringComparison.OrdinalIgnoreCase))
                 return BadRequest(new { Message = "Admin or ProgramHead must be created with a @pnm.edu.ph associated email address."});
-            
+ 
             var result = dto.Role switch
             {
                 "Admin" => await RegisterAdminAsync(dto),
@@ -169,13 +170,122 @@ namespace server.Controllers
 
         }
 
+        // ── Staff-provisioned accounts (Admin / ProgramHead) ─────────────
+        // Creates the Firebase sign-in account with the supplied password and
+        // stores the role profile in one step. Faculty and internal Panelist
+        // accounts require a @pnm.edu.ph address and one of the three
+        // institutes; Guest panelists may use any valid email and only hold
+        // thesis-review access. The Firebase user is rolled back if the
+        // profile cannot be persisted.
+        [HttpPost("accounts")]
+        [Authorize(Roles = "Admin,ProgramHead")]
+        public async Task<IActionResult> CreateManagedAccount(
+            [FromBody] CreateManagedAccountDto dto,
+            CancellationToken cancellationToken)
+        {
+            var role = dto.Role?.Trim() ?? string.Empty;
+            if (role is not ("Faculty" or "Panelist" or "Guest"))
+                return BadRequest(new { Message = "Account type must be Faculty, Panelist, or Guest." });
+
+            var email = (dto.Email ?? string.Empty).Trim().ToLowerInvariant();
+            if (role != "Guest")
+            {
+                if (!email.EndsWith("@pnm.edu.ph", StringComparison.OrdinalIgnoreCase))
+                    return BadRequest(new { Message = "Faculty and internal panelist accounts must use a @pnm.edu.ph email address." });
+
+                if (dto.Institute is not ("ICS" or "IBE" or "ITE"))
+                    return BadRequest(new { Message = "Institute must be ICS, IBE, or ITE." });
+            }
+
+            if (!dto.PrivacyNoticeAccepted ||
+                !string.Equals(dto.PrivacyNoticeVersion, CurrentPrivacyNoticeVersion, StringComparison.Ordinal))
+                return BadRequest(new { Message = "Please accept the current privacy notice before creating the account." });
+
+            if (!dto.TermsAccepted ||
+                !string.Equals(dto.TermsVersion, CurrentTermsVersion, StringComparison.Ordinal))
+                return BadRequest(new { Message = "Please accept the current terms and conditions before creating the account." });
+
+            string? firebaseUid = null;
+            var firebaseAuth = FirebaseAuth.DefaultInstance;
+            if (firebaseAuth is null)
+                return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                    new { Message = "Account provisioning is not configured on the server." });
+
+            try
+            {
+                var firebaseUser = await firebaseAuth.CreateUserAsync(new UserRecordArgs
+                {
+                    Email = email,
+                    Password = dto.Password,
+                    DisplayName = $"{dto.FirstName.Trim()} {dto.LastName.Trim()}".Trim(),
+                    // Staff provisioning is an explicit administrative action:
+                    // the account is ready to sign in immediately. The password
+                    // is only ever held by Firebase.
+                    EmailVerified = true,
+                }, cancellationToken);
+                firebaseUid = firebaseUser.Uid;
+            }
+            catch (FirebaseAuthException ex) when (ex.AuthErrorCode == AuthErrorCode.EmailAlreadyExists)
+            {
+                return Conflict(new { Message = "An account with this email address already exists." });
+            }
+            catch (FirebaseAuthException ex)
+            {
+                _logger.LogError(ex, "Firebase could not create a managed {Role} account", role);
+                return StatusCode(StatusCodes.Status502BadGateway,
+                    new { Message = "The sign-in account could not be created. Please try again." });
+            }
+
+            var registerDto = new RegisterUserDto
+            {
+                Id = firebaseUid,
+                Email = email,
+                FirstName = dto.FirstName.Trim(),
+                MiddleInitial = dto.MiddleInitial,
+                LastName = dto.LastName.Trim(),
+                Suffix = string.IsNullOrWhiteSpace(dto.Suffix) ? null : dto.Suffix.Trim(),
+                Role = role,
+                Institute = role == "Guest" ? "External" : dto.Institute,
+                PrivacyNoticeAccepted = true,
+                PrivacyNoticeVersion = CurrentPrivacyNoticeVersion,
+                TermsAccepted = true,
+                TermsVersion = CurrentTermsVersion,
+            };
+
+            var created = await _facultyService.CreateAsync(registerDto);
+            if (!created)
+            {
+                // Do not leave a sign-in account without a role profile.
+                try
+                {
+                    await firebaseAuth.DeleteUserAsync(firebaseUid, cancellationToken);
+                }
+                catch (FirebaseAuthException cleanupEx)
+                {
+                    _logger.LogError(cleanupEx,
+                        "Failed to roll back orphaned Firebase user {Uid} after profile creation failed",
+                        firebaseUid);
+                }
+
+                return Conflict(new { Message = "The account profile could not be created. Please try again." });
+            }
+
+            var profile = await _facultyService.GetByIdAsync(firebaseUid);
+            if (profile is null)
+                return StatusCode(StatusCodes.Status500InternalServerError,
+                    new { Message = "The account was created but its profile could not be loaded." });
+
+            _logger.LogInformation("Managed {Role} account created: {Id}", role, firebaseUid);
+            return StatusCode(StatusCodes.Status201Created, profile);
+        }
+
         [HttpPost("login")]
         public async Task<IActionResult> LoginAsync()
         {
             return Ok("Logged in Successfully!");
         }
 
-        //  Student-number login (mobile) 
+        //  Student-number login (mobile)
         // Intentionally anonymous + generic errors to avoid student-number enumeration.
         [HttpPost("resolve-login")]
         [AllowAnonymous]

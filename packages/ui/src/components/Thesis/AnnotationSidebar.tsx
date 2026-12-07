@@ -54,6 +54,19 @@ interface AnnotationSidebarProps {
   ) => void;
   onDelete: (annotationId: string) => void;
   onJumpToPage: (page: number) => void;
+  /**
+   * Role gate for the general-note composer — the SAME gate as the PDF
+   * highlight popup (adviser / faculty / program head / admin; students
+   * never see it). Kept separate from the popup gate so the footer can swap
+   * to an edit hint once the one-comment cap is used up.
+   */
+  canAddNote?: boolean;
+  /** The viewer already used their one comment on this version — swap the box for a hint. */
+  noteLimitReached?: boolean;
+  /** True while the create request is in flight — Post is disabled. */
+  isCreating?: boolean;
+  /** Posts a general note (no highlight anchor) on the active version. */
+  onAddNote?: (comment: string) => void;
 }
 
 /** Legacy documents carry no status and count as approved. */
@@ -105,6 +118,11 @@ function AnnotationCard({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(annotation.comment);
   const pending = isPending(annotation);
+  // A general note (posted from the panel footer, no highlight) carries no
+  // anchor: no highlighted text and no valid page — its card shows no Page
+  // chip and nothing to jump to.
+  const isGeneralNote =
+    !annotation.highlightedText || annotation.pageNumber <= 0;
 
   const handleStartEdit = () => {
     setDraft(annotation.comment);
@@ -149,16 +167,18 @@ function AnnotationCard({
           : "border-outline-variant bg-white"
       }`}
     >
-      {/* Page tag + date */}
+      {/* Page tag + date (general notes have no anchor — no chip) */}
       <div className="mb-2 flex min-w-0 items-center justify-between gap-2">
-        <Button
-          type="button"
-          onClick={() => onJumpToPage(annotation.pageNumber)}
-          className="flex shrink-0 items-center gap-1 rounded-md bg-surface-container-low px-2 py-0.5 text-xs font-medium text-on-surface-variant transition-colors hover:bg-outline-variant hover:text-primary"
-        >
-          Page {annotation.pageNumber}
-          <ArrowRight className="h-3 w-3" />
-        </Button>
+        {!isGeneralNote && (
+          <Button
+            type="button"
+            onClick={() => onJumpToPage(annotation.pageNumber)}
+            className="flex shrink-0 items-center gap-1 rounded-md bg-surface-container-low px-2 py-0.5 text-xs font-medium text-on-surface-variant transition-colors hover:bg-outline-variant hover:text-primary"
+          >
+            Page {annotation.pageNumber}
+            <ArrowRight className="h-3 w-3" />
+          </Button>
+        )}
 
         <span className="shrink-0 text-xs text-outline">
           {formatDate(annotation.createdAt)}
@@ -327,8 +347,23 @@ export function AnnotationSidebar({
   onResolve,
   onDelete,
   onJumpToPage,
+  canAddNote = false,
+  noteLimitReached = false,
+  isCreating = false,
+  onAddNote,
 }: AnnotationSidebarProps) {
   const [showResolved, setShowResolved] = useState(false);
+  const [noteDraft, setNoteDraft] = useState("");
+
+  const handlePostNote = () => {
+    const next = noteDraft.trim();
+    if (!next || isCreating || !onAddNote) return;
+    onAddNote(next);
+    // Cleared immediately: the live listener repaints the list, and a failed
+    // create toasts from the page's onError (the draft is gone either way —
+    // same tradeoff the highlight popup makes).
+    setNoteDraft("");
+  };
 
   const unresolved = annotations.filter((a) => !a.isResolved);
   const resolved = annotations.filter((a) => a.isResolved);
@@ -382,7 +417,8 @@ export function AnnotationSidebar({
             </p>
 
             <p className="mt-1 text-xs text-outline">
-              Select text in the PDF to add a comment.
+              Select text in the PDF, or write a general note below, to add a
+              comment.
             </p>
           </div>
         ) : (
@@ -447,6 +483,42 @@ export function AnnotationSidebar({
           </div>
         )}
       </div>
+
+      {/* ── General note composer (no highlight needed) ──────────────────
+          Pinned below the scrollable list so it's always reachable. Same
+          role gate as the PDF popup; once the one-comment cap is used the
+          box is replaced by a pointer to the in-place Edit action. */}
+      {canAddNote && (
+        <div className="shrink-0 border-t border-outline-variant bg-white px-4 py-3">
+          {noteLimitReached ? (
+            <p className="min-w-0 break-words text-xs text-on-surface-variant">
+              You've already left your one comment on this version — use{" "}
+              <span className="font-semibold text-primary">Edit</span> on it to
+              change what you wrote.
+            </p>
+          ) : (
+            <>
+              <textarea
+                value={noteDraft}
+                onChange={(e) => setNoteDraft(e.target.value)}
+                rows={3}
+                aria-label="Add a general note"
+                placeholder="Add a note to the manuscript — no highlight needed…"
+                className="w-full min-w-0 resize-none rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder:text-outline focus:outline-none focus:ring-1 focus:ring-primary"
+              />
+
+              <button
+                type="button"
+                onClick={handlePostNote}
+                disabled={isCreating || !noteDraft.trim()}
+                className="mt-1.5 w-full rounded-lg bg-primary py-1.5 text-xs font-semibold text-white transition-colors hover:bg-on-surface disabled:opacity-60"
+              >
+                {isCreating ? "Posting…" : "Post note"}
+              </button>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

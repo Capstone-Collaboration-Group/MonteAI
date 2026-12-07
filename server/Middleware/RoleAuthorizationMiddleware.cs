@@ -62,7 +62,19 @@ public class RoleAuthorizationMiddleware
                     else
                     {
                         var faculty = await facultyService.GetByIdAsync(uid);
-                        if (faculty?.IsActive == true) { role = "Faculty"; totpEnabled = faculty.TotpEnabled; }
+                        if (faculty?.IsActive == true)
+                        {
+                            // Faculty-table rows also hold internal panelist and
+                            // guest reviewer accounts. Preserve those roles
+                            // instead of granting them full faculty access.
+                            role = faculty.Role?.Trim().ToLowerInvariant() switch
+                            {
+                                "panelist" => "Panelist",
+                                "guest" => "Guest",
+                                _ => "Faculty",
+                            };
+                            totpEnabled = faculty.TotpEnabled;
+                        }
                         else
                         {
                             var programHead = await programHeadService.GetByIdAsync(uid);

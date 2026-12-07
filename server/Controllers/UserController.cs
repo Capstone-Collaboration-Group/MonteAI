@@ -86,10 +86,26 @@ namespace server.Controllers
                     break;
                 }
                 case "Faculty":
+                case "Panelist":
+                case "Guest":
                 {
+                    // Managed staff accounts — Faculty, internal Panelists and
+                    // Guest reviewers — live in the Faculties table. Reviewers
+                    // keep their staff-assigned institute/role (Guest accounts
+                    // are "External"), so only the name fields are merged.
                     var existing = await _facultyService.GetByIdAsync(uid);
                     if (existing is null) return NotFound(new { Message = "Faculty profile not found." });
-                    updated = await _facultyService.UpdateAsync(MergeProfile(existing, dto), uid);
+                    var merged = MergeProfile(existing, dto);
+                    if (role != "Faculty")
+                    {
+                        merged.Institute = existing.Institute;
+                        merged.Program = existing.Program;
+                        merged.YearLevel = existing.YearLevel;
+                        merged.Position = existing.Position;
+                        merged.StudentNumber = existing.StudentNumber;
+                        merged.ProgramHandled = existing.ProgramHandled;
+                    }
+                    updated = await _facultyService.UpdateAsync(merged, uid);
                     break;
                 }
                 case "Admin":
@@ -154,7 +170,9 @@ namespace server.Controllers
             return role switch
             {
                 "Student" => await _studentService.GetProfileByIdAsync(uid),
-                "Faculty" => await _facultyService.GetByIdAsync(uid),
+                // Faculty, internal Panelists and Guest reviewers share the
+                // Faculties table (managed staff accounts).
+                "Faculty" or "Panelist" or "Guest" => await _facultyService.GetByIdAsync(uid),
                 "Admin" => await _adminService.GetByIdAsync(uid),
                 "ProgramHead" => await _programHeadService.GetByIdAsync(uid),
                 _ => null,

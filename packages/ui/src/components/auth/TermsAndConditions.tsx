@@ -10,7 +10,11 @@ import { AgreementNotice } from "./AgreementNotice";
 type TermsAndConditionsProps = {
   accepted: boolean;
   onAcceptedChange: (accepted: boolean) => void;
-  role: RegistrationRole;
+  /**
+   * Faculty/Panelist accounts accept the staff terms; guests accept the
+   * external-panelist terms. Students accept the enrollment terms.
+   */
+  role: RegistrationRole | "Guest" | "Panelist";
 };
 
 export function TermsAndConditions({
@@ -70,11 +74,20 @@ export function TermsAndConditions({
               By checking the box below, you confirm that you are currently
               studying at the said college institution.
             </p>
+          ) : role === "Guest" ? (
+            <p>
+              You are invited as an external panelist for a thesis defense at
+              Colegio de Montalban. By checking the box below, you confirm that
+              you will use this account only to review thesis submissions
+              assigned to you and that you will keep their contents
+              confidential.
+            </p>
           ) : (
             <p>
               You must be currently affiliated with Colegio de Montalban as a
-              faculty member. By checking the box below, you confirm that you
-              are currently affiliated with the college institution.
+              faculty member or panelist. By checking the box below, you
+              confirm that you are currently affiliated with the college
+              institution.
             </p>
           )}
           <p>

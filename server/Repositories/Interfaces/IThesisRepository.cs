@@ -50,6 +50,20 @@ namespace server.Repositories.Interfaces
         /// </summary>
         Task<Thesis?> GetByGroupIdAsync(Guid groupId);
 
+        /// <summary>
+        /// Pending / Revision ("For Revision") theses whose research group can
+        /// still be booked for a defense. Pending rows drop out once their group
+        /// has a schedule; For-Revision rows stay in the rail even when the
+        /// group is already booked, so the defense can be re-scheduled after
+        /// the revisions (the DTO carries the booking a drop would replace).
+        /// The group resolves from <see cref="Thesis.GroupId"/>, falling back to
+        /// the uploader student's group for legacy rows submitted before
+        /// GroupId was set. Loads the same graph as GetByGroupIdAsync
+        /// (Schedules / Leader / Students) so the schedulable DTO can render
+        /// without extra queries. Ordered by submission date.
+        /// </summary>
+        Task<IEnumerable<Thesis>> GetSchedulableThesesAsync();
+
         // Faculty submissions have no research group (GroupId is null) — this
         // powers GET /thesis/my for a faculty account's own manuscript.
         Task<Thesis?> GetLatestByUploadedByIdAsync(string uploadedById);

@@ -27,6 +27,14 @@ namespace server.Models.DTOs.Schedule
         [Required]
         [MinLength(1, ErrorMessage = "At least 3 panelist is required for a defense schedule")]
         public List<CreatePanelistEntryDto> Panelists { get; set; } = [];
+
+        /// <summary>
+        /// Re-book a group that already owns a defense (For-Revision workflow).
+        /// Without it the create call 409s — one schedule per group. With it,
+        /// the group's existing schedule(s) are removed in the same save, so a
+        /// drop can move the defense without a separate delete.
+        /// </summary>
+        public bool ReplaceExisting { get; set; }
     }
 
     public class CreatePanelistEntryDto
@@ -83,6 +91,15 @@ namespace server.Models.DTOs.Schedule
         public string ScheduledBy { get; set; } = string.Empty;
 
         public ResearchGroupResponseDto? ResearchGroup { get; set; }
+
+        /// <summary>
+        /// The thesis this defense belongs to, resolved by the service layer
+        /// from the schedule's research group (legacy submissions fall back to
+        /// the group leader's own upload). Mobile uses it to deep-link the
+        /// defense sheet's title into the thesis viewer. Null when the group
+        /// has not submitted a manuscript yet.
+        /// </summary>
+        public Guid? ThesisId { get; set; }
 
         public DateOnly Date { get; set; }
 

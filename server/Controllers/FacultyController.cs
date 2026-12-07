@@ -8,16 +8,18 @@ using server.Models.DTOs.Faculty;
 using server.Models.DTOs.User;
 using server.Models.Entities;
 using server.Services.Interfaces;
-    
-namespace server.Controllers 
-{ 
+ 
+namespace server.Controllers
+{
     [ApiController]
     [Route("api/v1/[controller]")]
-    [Authorize(Roles ="Admin, Faculty, ProgramHead")]
-    public class FacultyController 
+    // Admin/Faculty/ProgramHead only. No space after the commas: the role
+    // strings are matched verbatim against the token's role claim.
+    [Authorize(Roles ="Admin,Faculty,ProgramHead")]
+    public class FacultyController
     (   IFacultyService _service,
         ILogger<FacultyController> _logger
-    ) : ControllerBase 
+    ) : ControllerBase
     {
         [HttpGet]
         public async Task<IActionResult> GetAllFaculties()
@@ -57,7 +59,7 @@ namespace server.Controllers
             return BadRequest(new {Message = "Faculty Update Not Successful", result});
         }
         [HttpDelete("delete/{id}")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Roles = "Admin,ProgramHead")]
         public async Task<IActionResult> DeleteFaculty(string id)
         {
             var result = await _service.DeleteAsync(id);

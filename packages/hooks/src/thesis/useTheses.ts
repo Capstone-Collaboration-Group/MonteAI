@@ -1,4 +1,4 @@
-import  { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import  { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import type { ThesisService } from "@monteai/api";
 import type { SubmitThesisDto, UpdateThesisDto, IngestThesisDto,
     ThesisProgram,
@@ -26,6 +26,10 @@ export function useTheses(thesisService: ThesisService, program?: ThesisProgram 
         queryKey: [...thesesKeys.all, program ?? "all"],
         queryFn: () => thesisService.getTheses(program ?? undefined),
         select: (data) => (Array.isArray(data) ? data : []),
+        // Keep the previous institute's rows on screen while the next
+        // program's query loads — the catalog never flashes a full-page
+        // skeleton mid-switch, so its filter/search state never unmounts.
+        placeholderData: keepPreviousData,
     });
 
     // Return everything from the query, plus your custom properties
@@ -51,6 +55,22 @@ export function useThesisCounts(thesisService: ThesisService) {
         counts: query.data ?? null,
     };
 }
+// Pending submissions whose group has no schedule yet (GET /thesis/schedulable)
+// — the drag-and-drop scheduling panel's data source. Scheduler-only, so the
+// query stays disabled for everyone else. Lives under the ["theses", …] prefix
+// so every thesis/schedule mutation invalidates it automatically.
+export function useSchedulableTheses(thesisService: ThesisService | undefined, enabled = true) {
+    const query = useQuery({
+        queryKey: [...thesesKeys.all, "schedulable"],
+        queryFn: () => thesisService!.getSchedulableTheses(),
+        enabled: enabled && !!thesisService,
+    });
+
+    return {
+        ...query,
+        schedulableGroups: query.data ?? [],
+    };
+}
 export function useSubmitThesis(thesisService: ThesisService) { 
     const queryClient = useQueryClient();
     return useMutation( { 
@@ -65,6 +85,21 @@ export function useUpdateThesis(thesisService: ThesisService) {
                 thesisService.updateThesis(id, dto),
             onSuccess: () => queryClient.invalidateQueries({ queryKey: thesesKeys.all }),
         });
+}
+
+// Moderation (request revision / reject for Program Heads, plus the
+// Admin-only Approved/Indexed transitions). Kept separate from
+// useUpdateThesis so catalog action handlers share one invalidation path.
+export function useUpdateThesisStatus(thesisService: ThesisService) {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: ({ thesisId, status }: { thesisId: string; status: string }) =>
+            thesisService.updateThesisStatus(thesisId, status),
+        onSuccess: (_data, variables) => {
+            queryClient.invalidateQueries({ queryKey: thesesKeys.all });
+            queryClient.invalidateQueries({ queryKey: thesesKeys.detail(variables.thesisId) });
+        },
+    });
 }
 
 // Full-CRUD delete (Admin-only server endpoint). Errors rethrow (403/409/500)

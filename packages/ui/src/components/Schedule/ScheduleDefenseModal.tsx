@@ -7,7 +7,6 @@ import { getApiErrorMessage } from "@monteai/utils";
 import type {
   CreateScheduleDto,
   PanelistCandidate,
-  PanelistType,
   PanelRole,
 } from "@monteai/types";
 import {
@@ -17,6 +16,7 @@ import {
   getPanelistInitials,
 } from "@monteai/types";
 import { PanelistRoleRow } from "./PanelistRoleRow";
+import { toServerPanelistType, VENUES } from "./scheduleDrop";
 
 interface ScheduleDefenseModalProps {
   isOpen: boolean;
@@ -35,19 +35,13 @@ interface ScheduleDefenseModalProps {
   onConfirm: (data: CreateScheduleDto) => void | Promise<unknown>;
 }
 
-const VENUES = [
-  "Computer Lab 01",
-  "Computer Lab 02",
-  "Computer Lab 03",
-  "Computer Lab 04",
-  "Audio-Visual Room",
-];
-
 // Color keyed by panelistType — replaces the old per-object color field
 const PANELIST_TYPE_COLORS: Record<PanelistCandidate["panelistType"], string> = {
   faculty:          "#2563eb",
   "program-head":   "#9333ea",
   admin:            "#dc2626",
+  panelist:         "#0d9488",
+  guest:            "#ea580c",
 };
 
 function calcDuration(start: string, end: string): string | null {
@@ -133,9 +127,6 @@ export function ScheduleDefenseModal({
   function handleConfirm() {
     // Pool candidates carry lowercase types ("faculty"/"program-head"/"admin");
     // send the server's PascalCase enum names like the edit modal does.
-    const toServerPanelistType = (t: string): PanelistType =>
-      t === "admin" ? "Admin" : t === "program-head" ? "ProgramHead" : "Faculty";
-
     const payload: CreateScheduleDto = {
       scheduledBy,
       groupId: thesis.groupId,
@@ -198,7 +189,7 @@ export function ScheduleDefenseModal({
 
   return (
     <>
-    
+ 
     <Modal isOpen={isOpen} onClose={onClose} size="xl" className="!max-w-5xl max-h-[calc(100vh-2rem)]">
 
       {/* ── Header ── */}

@@ -1,6 +1,20 @@
 // packages/types/src/panelist-schedule.ts
 
-export type PanelistType = "Faculty" | "ProgramHead" | "Admin";
+/**
+ * Account types that may serve on a defense panel.
+ *
+ * - Faculty / ProgramHead / Admin — existing institutional accounts.
+ * - Panelist — an internal (school-issued email) account created only to
+ *   review theses and sit on defense panels.
+ * - Guest — an external panelist (no school email). Guest accounts can only
+ *   review submitted theses; they hold no faculty or administrative duties.
+ */
+export type PanelistType =
+  | "Faculty"
+  | "ProgramHead"
+  | "Admin"
+  | "Panelist"
+  | "Guest";
 
 export interface CreatePanelistScheduleDto {
   scheduleId: string;
@@ -40,11 +54,11 @@ export interface PanelistResponseDto {
   suffix?: string;
   email: string;
   role: string;
-  institute?: string;  
-  position?: string;  
+  institute?: string;
+  position?: string;
   panelistType: PanelistType;
   isActive?: boolean;
   assignments: PanelistAssignmentSummary[];
-  isAssigned: boolean; 
+  isAssigned: boolean;
 }
 export type PanelistScheduleResponseListDto = PanelistScheduleResponseDto[];

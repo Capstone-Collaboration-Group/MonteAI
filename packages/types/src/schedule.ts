@@ -55,6 +55,12 @@ export interface CreateScheduleDto {
   roomVenue: string;
   additionalInformation?: string;
   panelists: CreatePanelistEntryDto[];
+  /**
+   * Re-book a group that already owns a defense (For-Revision workflow).
+   * Without it the server 409s — one schedule per group. With it, the old
+   * booking is replaced in the same save.
+   */
+  replaceExisting?: boolean;
 }
 
 export interface UpdateScheduleDto {
@@ -77,6 +83,12 @@ export interface ScheduleResponseDto {
   scheduleId: string;
   scheduledBy: string;
   researchGroup?: ResearchGroupResponseDto;
+  /**
+   * Thesis this defense belongs to (resolved server-side from the research
+   * group; legacy submissions fall back to the leader's own upload). Null
+   * when the group has not submitted a manuscript yet.
+   */
+  thesisId?: string | null;
   date: string;
   startTime: string;
   endingTime: string;

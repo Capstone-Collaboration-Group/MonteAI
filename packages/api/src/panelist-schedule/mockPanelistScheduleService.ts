@@ -5,6 +5,7 @@ import type {
   PanelistScheduleResponseDto,
   PanelistResponseDto,
 } from "@monteai/types";
+import { mockManagedAccounts } from "../account/mockAccountService";
 
 function delay(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -89,7 +90,21 @@ export const mockPanelistScheduleService: PanelistScheduleService = {
   // Returns enriched person data — matches /panelistschedule/details
   async getPanelistSchedules() {
     await delay(300);
-    return [...poolData];
+    const managed = mockManagedAccounts.map<PanelistResponseDto>((account) => ({
+      id: account.id,
+      firstName: account.firstName,
+      middleInitial: account.middleInitial ?? undefined,
+      lastName: account.lastName,
+      suffix: account.suffix ?? undefined,
+      email: account.email,
+      role: account.role,
+      institute: account.institute ?? undefined,
+      panelistType: account.role,
+      isActive: account.isActive ?? true,
+      assignments: [],
+      isAssigned: false,
+    }));
+    return [...poolData, ...managed];
   },
 
   async getPanelistSchedulesById(panelistId: string) {

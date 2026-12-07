@@ -4,12 +4,12 @@ import type { AdminResponseDto } from "./admin";
 import type { ProgramHeadResponseDto } from "./program-head";
 
 
-export type LoginDto = { 
+export type LoginDto = {
     email: string;
     password: string;
 };
 
-export type AuthTokens = { 
+export type AuthTokens = {
     accessToken: string;
     refreshToken: string;
     expiresAt: string
@@ -18,15 +18,61 @@ export type AuthTokens = {
 export type AuthUser =
     | (StudentResponseDto & { role: "Student" })
     | (FacultyResponseDto & { role: "Faculty" })
+    | (FacultyResponseDto & { role: "Panelist" })
+    | (FacultyResponseDto & { role: "Guest" })
     | (AdminResponseDto & { role: "Admin" })
     | (ProgramHeadResponseDto & { role: "ProgramHead" })
 
-export type LoginResponseDto = { 
+/**
+ * Staff-provisioned account types. Faculty and internal Panelist accounts use
+ * a school-issued @pnm.edu.ph address; Guest panelists use any valid address
+ * and can only review submitted theses.
+ */
+export type ManagedAccountRole = "Faculty" | "Panelist" | "Guest";
+
+/**
+ * POST /auth/accounts payload. The server creates the Firebase user with the
+ * supplied password and records privacy-notice/terms acceptance timestamps
+ * from its own clock — never from the client.
+ */
+export interface CreateManagedAccountDto {
+  firstName: string;
+  middleInitial?: string;
+  lastName: string;
+  suffix?: string;
+  email: string;
+  password: string;
+  role: ManagedAccountRole;
+  /** ICS | IBE | ITE. Required for Faculty and internal Panelist accounts. */
+  institute?: string;
+  privacyNoticeAccepted: boolean;
+  privacyNoticeVersion: string;
+  termsAccepted: boolean;
+  termsVersion: string;
+}
+
+/** Profile returned by POST /auth/accounts. */
+export interface ManagedAccountResponseDto {
+  id: string;
+  email: string;
+  firstName: string;
+  middleInitial?: string | null;
+  lastName: string;
+  suffix?: string | null;
+  role: ManagedAccountRole;
+  isActive?: boolean | null;
+  institute?: string | null;
+  programHandled?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type LoginResponseDto = {
     tokens: AuthTokens;
     user: AuthUser;
 };
 
-export type RefreshRequestDto = { 
+export type RefreshRequestDto = {
     refreshToken: string;
 };
 

@@ -76,13 +76,80 @@ namespace server.Services.Schedules
                         panelist.PanelistName = name;
         }
 
+        /// <summary>
+        /// Stamps each schedule with the thesis its research group owns, so the
+        /// mobile defense sheet can deep-link the title into the viewer.
+        ///
+        /// Mirrors ScheduleRepository.FindGroupThesisAsync: a row linked by
+        /// Thesis.GroupId wins; legacy submissions stored no GroupId, so the
+        /// group leader's own upload stands in. Two batched reads, never one
+        /// query per schedule.
+        /// </summary>
+        private async Task ApplyThesisIdsAsync(IReadOnlyCollection<ScheduleResponseDto> schedules)
+        {
+            var groups = schedules
+                .Where(s => s.ResearchGroup is not null)
+                .Select(s => s.ResearchGroup!)
+                .ToList();
+            if (groups.Count == 0) return;
+
+            var groupIds = groups.Select(g => g.Id).Distinct().ToList();
+
+            var linked = await _db.Theses
+                .Where(t => t.GroupId != null && groupIds.Contains(t.GroupId.Value))
+                .Select(t => new { t.Id, GroupId = t.GroupId!.Value, t.SubmittedAt })
+                .ToListAsync();
+
+            var thesisByGroup = linked
+                .GroupBy(t => t.GroupId)
+                .ToDictionary(
+                    g => g.Key,
+                    g => g.OrderByDescending(t => t.SubmittedAt).First().Id);
+
+            // Legacy fallback: the leader's own upload, newest first.
+            var unresolvedLeaderIds = groups
+                .Where(g => !thesisByGroup.ContainsKey(g.Id))
+                .Select(g => g.LeaderId)
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .Distinct()
+                .ToList();
+
+            var thesisByLeader = new Dictionary<string, Guid>(StringComparer.Ordinal);
+            if (unresolvedLeaderIds.Count > 0)
+            {
+                var legacy = await _db.Theses
+                    .Where(t => t.GroupId == null && unresolvedLeaderIds.Contains(t.UploadedById))
+                    .Select(t => new { t.Id, t.UploadedById, t.SubmittedAt })
+                    .ToListAsync();
+
+                thesisByLeader = legacy
+                    .GroupBy(t => t.UploadedById)
+                    .ToDictionary(
+                        g => g.Key,
+                        g => g.OrderByDescending(t => t.SubmittedAt).First().Id,
+                        StringComparer.Ordinal);
+            }
+
+            foreach (var schedule in schedules)
+            {
+                var group = schedule.ResearchGroup;
+                if (group is null) continue;
+
+                if (thesisByGroup.TryGetValue(group.Id, out var byGroup))
+                    schedule.ThesisId = byGroup;
+                else if (thesisByLeader.TryGetValue(group.LeaderId ?? string.Empty, out var byLeader))
+                    schedule.ThesisId = byLeader;
+            }
+        }
+
         public async Task<IEnumerable<ScheduleResponseDto>> GetAllAsync()
         {
             var result = await _repo.GetAllSchedulesAsync();
 
-            var responseDto = _mapper.Map<IEnumerable<ScheduleResponseDto>>(result);
+            var responseDto = _mapper.Map<List<ScheduleResponseDto>>(result);
 
             ApplyPanelistNames(responseDto, await BuildPanelistNamesAsync());
+            await ApplyThesisIdsAsync(responseDto);
 
             return responseDto;
         }
@@ -93,7 +160,10 @@ namespace server.Services.Schedules
             var responseDto = _mapper.Map<ScheduleResponseDto>(result);
 
             if (responseDto != null)
+            {
                 ApplyPanelistNames([responseDto], await BuildPanelistNamesAsync());
+                await ApplyThesisIdsAsync([responseDto]);
+            }
 
             return responseDto;
 
@@ -105,7 +175,10 @@ namespace server.Services.Schedules
             var responseDto = _mapper.Map<ScheduleResponseDto>(result);
 
             if (responseDto != null)
+            {
                 ApplyPanelistNames([responseDto], await BuildPanelistNamesAsync());
+                await ApplyThesisIdsAsync([responseDto]);
+            }
 
             return responseDto;
         }
@@ -123,7 +196,7 @@ namespace server.Services.Schedules
             createSchedule.Panelists = createDto.Panelists
                 .Select(p => _mapper.Map<PanelistSchedule>(p))
                 .ToList();
-            var result = await _repo.CreateScheduleAsync(createSchedule);
+            var result = await _repo.CreateScheduleAsync(createSchedule, createDto.ReplaceExisting);
 
             if (result)
                 await NotifyDefenseAsync(

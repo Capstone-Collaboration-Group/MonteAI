@@ -122,7 +122,7 @@ try
         throw new InvalidOperationException("Pinecone API key is missing from configuration");
     }
 
-    // Pinecone 
+    // Pinecone
     builder.Services.AddSingleton(sp => new PineconeClient(pineconeApiKey));
 
     // LLM pool (gpt-5-nano Foundry agents). The old single-deployment
@@ -228,8 +228,8 @@ try
             .RequireClaim(ClaimTypes.Role)
             .Build();
 
-        options.AddPolicy("Reviewer", policy => 
-            policy.RequireRole("Faculty", "Admin", "ProgramHead"));
+        options.AddPolicy("Reviewer", policy =>
+            policy.RequireRole("Faculty", "Admin", "ProgramHead", "Panelist", "Guest"));
 
         options.AddPolicy("Proceedings", policy =>
             policy.RequireRole("Student", "Faculty", "Admin", "ProgramHead"));
@@ -488,7 +488,7 @@ try
     {
         app.UseSwagger();
         app.UseSwaggerUI();
-        
+ 
 
         app.MapGet("/", context => {
             context.Response.Redirect("/swagger");
@@ -507,14 +507,14 @@ try
     {
         app.UseHttpsRedirection();
     }
-    app.UseCors("MonteSkolarPolicy"); 
+    app.UseCors("MonteSkolarPolicy");
     app.UseAuthentication();
     app.UseRoleAuthorization();
     app.UseAuthorization();
     app.UseRateLimiter();
 
     app.MapControllers();
-    
+ 
 //    app.MapGet("/api/v1/Auth/me", (ClaimsPrincipal user) =>
 //{
 //    var uid = user.FindFirstValue("user_id") ?? user.FindFirstValue(ClaimTypes.NameIdentifier);

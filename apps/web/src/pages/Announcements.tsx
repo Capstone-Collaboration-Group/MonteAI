@@ -6,10 +6,12 @@ import { announcementService } from "../lib/announcementService";
 export default function Announcements() {
   const { profile } = useUserProfile(profileService);
 
+  // Only Admin and ProgramHead may post/manage announcements server-side.
+  // Faculty, Panelists and Guests get the read-only view.
   const role =
     profile?.role === "Admin"
       ? "Admin"
-      : profile?.role === "ProgramHead" || profile?.role === "Faculty"
+      : profile?.role === "ProgramHead"
         ? "ProgramHead"
         : "Student";
 

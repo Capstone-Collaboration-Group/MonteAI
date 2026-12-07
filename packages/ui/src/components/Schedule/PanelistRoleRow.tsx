@@ -5,6 +5,8 @@ function typeColor(type: string): string {
   const t = type.toLowerCase();
   if (t.includes("admin")) return "#dc2626";
   if (t.includes("program")) return "#9333ea";
+  if (t.includes("guest")) return "#ea580c";
+  if (t.includes("panelist")) return "#0d9488";
   return "#2563eb";
 }
 

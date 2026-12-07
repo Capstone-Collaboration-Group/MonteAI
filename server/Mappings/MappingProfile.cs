@@ -1,4 +1,4 @@
-﻿// Auto mapper for conversion of DTOs to Entities
+// Auto mapper for conversion of DTOs to Entities
 using AutoMapper;
 using server.Models.DTOs.Announcement;
 using server.Models.DTOs.ChatMessage;
@@ -86,7 +86,7 @@ namespace server.Mappings
                 .ForAllMembers(opt => opt.Condition((src, dest, srcMember) => srcMember != null));
 
             CreateMap<UpdateProgramHeadDto, ProgramHead>();
-            
+ 
 
             // ChatSession
             CreateMap<ChatSession, ChatSessionResponseDto>();
@@ -102,7 +102,7 @@ namespace server.Mappings
             CreateMap<CreateChatMessageDto, ChatMessage>()
                 .ForMember(dest => dest.SourcesJson, opt => opt.Ignore());
 
-            //  PanelistSchedule  
+            //  PanelistSchedule
             CreateMap<PanelistSchedule, PanelistScheduleResponseDto>()
                 .ForMember(dest => dest.PanelistName, opt => opt.Ignore()); // filled by the service layer
             CreateMap<CreatePanelistScheduleDto, PanelistSchedule>(); // Will be deprecated soon
@@ -136,7 +136,10 @@ namespace server.Mappings
             CreateMap<UpdateReviewDto, Review>();
 
             // Schedule
-            CreateMap<Schedule, ScheduleResponseDto>();
+            CreateMap<Schedule, ScheduleResponseDto>()
+                // Resolved by ScheduleService (one batched lookup per request),
+                // not by AutoMapper: Schedule has no Thesis navigation.
+                .ForMember(dest => dest.ThesisId, opt => opt.Ignore());
             CreateMap<CreateScheduleDto, Schedule>()
                 .ForMember(dest => dest.Panelists, opt => opt.Ignore());
 
@@ -144,14 +147,14 @@ namespace server.Mappings
                 .ForMember(dest => dest.Panelists, opt => opt.Ignore())
                 .ForAllMembers(opt => opt.Condition((src, dest, srcMember) => srcMember != null));
 
-            // Submission 
+            // Submission
             CreateMap<Submission, SubmissionResponseDto>()
                 .ForMember(dest => dest.StudentName, opt => opt.MapFrom(src =>
                 $"{src.Student.FirstName} {src.Student.MiddleInitial}. {src.Student.LastName}".Trim()));
             CreateMap<CreateSubmissionDto, Submission>();
             CreateMap<UpdateSubmissionDto, Submission>();
 
-            // Announcement 
+            // Announcement
             CreateMap<Announcement, AnnouncementResponseDto>()
                    .ForMember(dest => dest.Author, opt => opt.MapFrom(src => ResolveAnnouncementAuthor(src)))
                    .ForMember(dest => dest.Institute, opt => opt.MapFrom(src =>
@@ -168,7 +171,7 @@ namespace server.Mappings
                         : (DateTime?)null));
             CreateMap<CreateAnnouncementDto, Announcement>();
             CreateMap<UpdateAnnouncementDto, Announcement>();
-           
+ 
         }
 
         // Restores DateTimeKind on datetime2 values EF hands back as
@@ -190,6 +193,8 @@ namespace server.Mappings
             {
                 "programhead" or "program-head" => PanelistType.ProgramHead,
                 "admin" => PanelistType.Admin,
+                "panelist" => PanelistType.Panelist,
+                "guest" => PanelistType.Guest,
                 _ => PanelistType.Faculty,
             };
 

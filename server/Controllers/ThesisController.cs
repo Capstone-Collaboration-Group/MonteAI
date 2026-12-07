@@ -7,7 +7,7 @@ using server.Models.Entities;
 using server.Services.Interfaces;
 
 /**SUMMARY
- * The API controller for thesis related functions 
+ * The API controller for thesis related functions
  * Will not directly call the data layer
  * Ensures the flow controller -> Service -> Repository -> Data Layer(SQL/Vector DB)
  **/
@@ -129,6 +129,7 @@ namespace server.Controllers
         [HttpGet]
         public async Task<IActionResult> GetFirst20Thesis([FromQuery] string? program)
         {
+            _logger.LogInformation("Called Here Men");
             var caller = ThesisCaller.FromClaims(User);
             if (caller is null) return Unauthorized();
 
@@ -136,6 +137,17 @@ namespace server.Controllers
 
             return Ok(result);
         }
+        // Pending / For Revision submissions whose research group can still be
+        // scheduled — data source for the drag-and-drop panel on the schedule
+        // page. Scheduler-only: mirrors the write policy on ScheduleController.
+        [HttpGet("schedulable")]
+        [Authorize(Roles = "Admin,ProgramHead")]
+        public async Task<IActionResult> GetSchedulableTheses()
+        {
+            var result = await _service.GetSchedulableAsync();
+            return Ok(result);
+        }
+
         // The signed-in student's own group thesis — powers the /submit page.
         // 404 means "no thesis submitted yet" (client renders its empty state).
         // Literal "my" takes precedence over the {id} route below.
