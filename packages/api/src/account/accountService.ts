@@ -18,7 +18,10 @@ export class LiveAccountService implements AccountService {
   ): Promise<ManagedAccountResponseDto> {
     const { data } = await this.client.post<ManagedAccountResponseDto>(
       "/auth/accounts",
-      dto
+      dto,
+      // Firebase user creation + role-table writes; the web client's default
+      // 10s request timeout is too tight for this call.
+      { timeout: 60_000 }
     );
     return data;
   }
