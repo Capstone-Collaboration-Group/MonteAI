@@ -622,7 +622,7 @@ export function ScheduleCalendar({
       )}
 
       <main className="flex-1 min-w-0 flex flex-col h-full">
-        <header className="relative z-50 flex shrink-0 flex-col gap-3 border-b border-outline-variant bg-surface px-3 py-3 sm:px-6 md:flex-row md:items-center md:justify-between">
+        <header className="relative z-25 flex shrink-0 flex-col gap-3 border-b border-outline-variant bg-surface px-3 py-3 sm:px-6 md:flex-row md:items-center md:justify-between">
           <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-4">
             <h2 className="text-lg font-headline-sm text-on-surface sm:text-headline-sm">Defense Schedule</h2>
             <div className="flex shrink-0 overflow-hidden rounded-lg border border-outline-variant">
