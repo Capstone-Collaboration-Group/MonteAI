@@ -31,6 +31,12 @@ significant. Names use Latin-v1 normalization: Unicode diacritics/case/punctuati
 normalized, but missing names, reordered given names, edit distance, and OCR `O`/`0` substitution are
 never inferred.
 
+Captures do not need to be squared to the card. The front may be rotated, off-centre, hand-held, or
+inside a lanyard: the server reads the number and name wherever they appear and requires the school
+crest or the exact school heading. Border alignment, guide placement, template colors, the program
+strip, and the municipal seal are measured for diagnostics only. See
+[relaxed alignment matching](RELAXED_MATCHING.md) for thresholds and residual risk.
+
 Success:
 
 ```json

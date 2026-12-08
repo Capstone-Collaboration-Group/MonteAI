@@ -208,14 +208,27 @@ describe("memory-only, identity-bound receipts", () => {
   test("invalid, expired, or overlong receipts cannot replace a valid receipt", () => {
     const now = 1_700_000_000_000;
     const holder = createRegistrationReceiptStore(() => now);
+    // 30s of issuer/device clock skew is tolerated, so a fresh full-lifetime
+    // receipt still held just after delivery is accepted (see next test); only a
+    // lifetime that exceeds the signed 600s plus that skew is rejected.
     for (const invalid of [verification("invalid"), verification(new Date(now).toISOString()),
-      verification(new Date(now + 600_001).toISOString()), { ...verification(), receipt: "" },
+      verification(new Date(now + 600_000 + 30_001).toISOString()), { ...verification(), receipt: "" },
       { ...verification(), receipt: "x".repeat(4097) }]) {
       holder.remember(draft, verification(new Date(now + 1000).toISOString()));
       assert.equal(holder.remember(draft, invalid), false);
       assert.equal(holder.get(draft), undefined);
     }
     assert.equal(holder.remember({ ...draft, role: "Faculty" }, verification()), false);
+  });
+
+  test("a fresh receipt survives a device clock that lags the issuer", () => {
+    // The verifier runs on the host/server. A phone whose clock is a few seconds
+    // behind would otherwise compute a remaining life slightly above the signed
+    // maximum and discard every valid receipt.
+    const now = 1_700_000_000_000;
+    const holder = createRegistrationReceiptStore(() => now);
+    assert.equal(holder.remember(draft, verification(new Date(now + 600_000 + 5_000).toISOString())), true);
+    assert.equal(holder.get(draft), SECRET);
   });
 
   test("binding snapshots do not retain mutable draft objects", () => {

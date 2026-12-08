@@ -71,16 +71,18 @@ class StudentIdentity:
         # A structured binding, not an ambiguous unordered bag of words.
         return "|".join((self.first_name, self.middle_initial, self.last_name, self.suffix))
 
-    def matches_printed_name(self, text: str) -> bool:
-        text = normalize_name(text)
+    def name_variants(self) -> tuple[str, ...]:
+        """The only accepted printed orders. No edit distance or inferred names."""
         first = self.first_name
         last = self.last_name
         middle = self.middle_initial
         suffix = self.suffix
-        # No edit-distance matching, missing-name inference, or O/0 substitution.
         variants = (
             (first, middle, last, suffix),
             (last, suffix, first, middle),
             (last, first, middle, suffix),
         )
-        return text in {" ".join(part for part in parts if part) for parts in variants}
+        return tuple(" ".join(part for part in parts if part) for parts in variants)
+
+    def matches_printed_name(self, text: str) -> bool:
+        return normalize_name(text) in set(self.name_variants())

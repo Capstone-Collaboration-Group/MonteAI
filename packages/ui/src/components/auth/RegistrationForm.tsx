@@ -108,8 +108,8 @@ export function RegistrationForm(props: RegistrationFormProps) {
           </button>)}
         </div>
         <div className="grid min-w-0 gap-4 md:grid-cols-2">
-          <Field label="First / given names" icon={UserRound}><Input className="h-10" name="firstName" value={form.firstName} onChange={handleChange} placeholder="Juan" maxLength={50} required /></Field>
-          <Field label="Last name" icon={UserRound}><Input className="h-10" name="lastName" value={form.lastName} onChange={handleChange} placeholder="Dela Cruz" maxLength={50} required /></Field>
+          <Field label="First / given names" icon={UserRound}><Input className="h-10" name="firstName" value={form.firstName} onChange={handleChange} placeholder="JUAN" autoCapitalize="characters" maxLength={50} required /></Field>
+          <Field label="Last name" icon={UserRound}><Input className="h-10" name="lastName" value={form.lastName} onChange={handleChange} placeholder="DELA CRUZ" autoCapitalize="characters" maxLength={50} required /></Field>
         </div>
         <div className="grid min-w-0 gap-4 md:grid-cols-2">
           <Field label="Middle initial (optional)" icon={UserRound}><Input className="h-10" name="middleInitial" value={form.middleInitial} onChange={handleChange} placeholder="D" maxLength={1} /></Field>

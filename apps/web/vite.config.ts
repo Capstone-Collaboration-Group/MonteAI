@@ -42,6 +42,14 @@ export default defineConfig(({ mode }) => {
           target: "http://localhost:5084",
           changeOrigin: true,
         },
+        // Same-origin path for the ID-verification Function. A phone browsing
+        // this dev server over HTTPS cannot call http://localhost:7071, so the
+        // request is proxied server-side and keeps the page origin.
+        "/idv": {
+          target: "http://localhost:7071",
+          changeOrigin: true,
+          rewrite: (p) => p.replace(/^\/idv/, ""),
+        },
       },
     },
   }

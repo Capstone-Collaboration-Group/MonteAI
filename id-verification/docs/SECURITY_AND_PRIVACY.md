@@ -5,8 +5,10 @@
 1. The client obtains one front-side frame from a live camera. No gallery/file input is permitted.
 2. Production TLS transports a short-lived Firebase token, structured registration identity, and base64
    image. The separately approved local HTTP-loopback acceptance setup is not production TLS evidence.
-3. The Function authenticates first, atomically reserves quota, decodes in memory, locates/warps the
-   card, compares fixed artwork/colors, and runs packaged OCR.
+3. The Function authenticates first, atomically reserves quota, decodes in memory, attempts a card
+   rectification, reads the printed number and name anywhere on the front, and requires the school
+   crest or the exact school heading. Geometry, colors, and the seal are advisory; see
+   [relaxed alignment matching](RELAXED_MATCHING.md).
 4. Mutable image byte arrays and NumPy arrays are overwritten in `finally` paths. OCR result references
    are dropped, and no result is retained in the service singleton.
 5. Success returns a signed, 10-minute receipt; failure returns only a stable code/message/request ID.
@@ -75,8 +77,8 @@ evidence only; it authorizes no further live work, cleanup, resets, or deploymen
   possible.
 - Quota admission is a conditional Azure Table transaction shared by all cold workers.
 - One request runs per Function instance and one inference runs per Python worker.
-- Request size/pixels/type, decode bombs, OCR confidence, geometry, and an 18-second cooperative
-  pipeline deadline are bounded. The Functions host has a 30-second invocation timeout.
+- Request size/pixels/type, decode bombs, OCR confidence, crest/heading presence, and an 18-second
+  cooperative pipeline deadline are bounded. The Functions host has a 30-second invocation timeout.
 - `IDV_ENABLED=false` is an operational kill switch for new attempts.
 
 No liveness, face comparison, revocation lookup, hologram/UV/NFC check, or back-side check exists. A
