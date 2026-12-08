@@ -607,14 +607,14 @@ export default function AppLayout() {
       {sidebarOpen && (
         <button
           type="button"
-          className="fixed inset-0 z-40 bg-black/40 md:hidden"
+          className="fixed inset-0 z-[55] bg-black/40 md:hidden"
           onClick={() => setSidebarOpen(false)}
           aria-label="Close navigation menu"
         />
       )}
       <div
         id="app-navigation"
-        className={`fixed inset-y-0 left-0 z-50 h-dvh transition-transform duration-200 ${
+        className={`fixed inset-y-0 left-0 z-[60] h-dvh transition-transform duration-200 ${
           sidebarOpen ? "visible translate-x-0" : "invisible -translate-x-full"
         } md:visible md:static md:z-auto md:h-full md:translate-x-0`}
       >
