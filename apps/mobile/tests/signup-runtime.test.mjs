@@ -38,7 +38,7 @@ const h = React.createElement;
 const SENSITIVE = 'synthetic-runtime-sensitive-marker';
 const pending = { firebaseUid: 'synthetic-firebase-uid', email: 'personal@example.com', firstName: 'Maria Ana',
   middleInitial: 'Q', lastName: 'Dela Cruz', suffix: 'Jr.', studentNumber: '00-00123', position: 'Member',
-  institute: 'Institute of Computing Studies', program: 'BS Computer Science', yearLevel: 4, section: 'A',
+  institute: 'ICS', program: 'BSIT', yearLevel: 4, section: 'A',
   privacyNoticeAccepted: true, privacyNoticeVersion: '2026-10-23', termsAccepted: true, termsVersion: '2026-10-23' };
 const preview = { width: 400, height: 600 };
 const renderers = new Set();
@@ -439,13 +439,13 @@ describe('student signup wizard runtime', () => {
     await input(f.renderer, 'NN-NNNNN (e.g. 00-00123)', pending.studentNumber);
     await press(f.renderer, 'Next');
     await input(f.renderer, 'Your personal email address', pending.email);
-    await press(f.renderer, 'Create Firebase account');
+    await press(f.renderer, 'Create account');
     assert.equal(submitted, undefined);
     await accept(f.renderer, 'privacy notice');
     await accept(f.renderer, 'terms and conditions');
-    await press(f.renderer, 'Create Firebase account');
+    await press(f.renderer, 'Create account');
     assert.equal(submitted.studentNumber, '00-00123');
-    assert.equal(submitted.firstName, 'Maria Ana');
+    assert.equal(submitted.firstName, 'MARIA ANA');
     assert.equal(submitted.suffix, 'Jr.');
     assert.equal(submitted.email, 'personal@example.com');
     assert.ok(!JSON.stringify(submitted).includes(SENSITIVE));

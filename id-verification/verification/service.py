@@ -140,8 +140,12 @@ class VerificationService:
                 },
                 result_headers,
             )
-        except Exception:
+        except Exception as error:
             # Never log exceptions from decoders/OCR/HTTP with request contents or tokens.
+            # The class name alone is safe and is the only way to diagnose this path.
+            logger.error(
+                "idv_unexpected error_type=%s request_id=%s", type(error).__name__, request_id
+            )
             code = "service_unavailable"
             return Response(
                 503,

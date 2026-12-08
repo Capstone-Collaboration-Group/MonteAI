@@ -229,7 +229,8 @@ export function useRegistrationFlow(props: RegistrationFormProps) {
   }, [assertDraft]);
 
   const hydrateForm = useCallback((draft: RegistrationDraft) => {
-    const fields = { role: draft.role, firstName: draft.firstName, middleInitial: draft.middleInitial ?? "", lastName: draft.lastName,
+    const fields = { role: draft.role, firstName: draft.firstName.toUpperCase(), middleInitial: draft.middleInitial ?? "",
+      lastName: draft.lastName.toUpperCase(),
       suffix: draft.suffix ?? "", email: draft.email, studentNumber: draft.studentNumber ?? "",
       institute: normalizeInstitute(draft.institute), program: normalizeProgram(draft.program ?? ""),
       year: draft.yearLevel ? String(draft.yearLevel) : "", section: draft.section ?? "",
@@ -501,6 +502,9 @@ export function useRegistrationFlow(props: RegistrationFormProps) {
   const handleChange = (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = event.target;
     let next = value;
+    // Printed ID names are upper case; typing them that way also keeps the form
+    // and the submitted draft identical. Matching itself stays case-insensitive.
+    if (name === "firstName" || name === "lastName") next = value.toUpperCase();
     if (name === "middleInitial" || name === "section") next = value.replace(/[^a-zA-Z]/g, "").slice(0, 1).toUpperCase();
     if (name === "suffix") next = value.slice(0, 10);
     invalidate(true); // even an edit followed by restoring the original text invalidates receipts
