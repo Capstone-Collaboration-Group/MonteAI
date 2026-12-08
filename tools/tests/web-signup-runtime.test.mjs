@@ -137,7 +137,7 @@ describe("actual shared form, account setup, and genuine consent", () => {
     const pending = getActivePendingRegistration();
     assert.equal(pending.payload.email, "personal@example.com");
     assert.equal(pending.payload.studentNumber, "00-00123");
-    assert.equal(pending.payload.firstName, "Maria Ana");
+    assert.equal(pending.payload.firstName, "MARIA ANA");
     assert.equal(runtime.mediaRequests + runtime.verificationCalls + runtime.registrationCalls, 0);
     assertNoSensitiveUi(renderer);
   });

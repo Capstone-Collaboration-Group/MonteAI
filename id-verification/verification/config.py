@@ -8,6 +8,10 @@ ROOT = Path(__file__).resolve().parents[1]
 MAX_BODY_BYTES = 4 * 1024 * 1024
 MAX_IMAGE_BYTES = 3 * 1024 * 1024
 MAX_PIXELS = 12_000_000
+# Real handsets and scanned copies still resolve the whole card at this size: the
+# printed number and name were read at 0.95-0.99 confidence from 401x590 captures,
+# so a higher floor only rejected legible IDs.
+MIN_IMAGE_SIDE = 380
 ATTEMPT_RESERVATION_SECONDS = 30  # Must cover host.json's functionTimeout.
 PIPELINE_TIMEOUT_SECONDS = 18
 RECEIPT_TTL_SECONDS = 600

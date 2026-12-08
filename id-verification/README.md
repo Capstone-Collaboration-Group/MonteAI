@@ -11,10 +11,19 @@ Azure Function and is intentionally independent from the ASP.NET Core API in `..
 ## What it verifies
 
 - Firebase ID token, including exact project/issuer/audience and `email_verified: true`
-- full front-card geometry, green/yellow layout, school logo, municipal seal, and template colors
-- exact school heading at a confidence threshold
-- printed `NN-NNNNN` student number against registration input
-- printed first/middle/last/suffix against strictly normalized registration input
+- the printed `NN-NNNNN` student number, found anywhere on the front, against registration input
+- the printed first/middle/last/suffix, found anywhere on the front, against strictly normalized
+  registration input
+- the school crest, or the exact `COLEGIO DE MONTALBAN` heading, as evidence of the CDM card design
+
+Card-border alignment, perspective, guide placement, template colors, the yellow program strip, and
+the municipal seal are **measured but not enforced**. A rotated, off-centre, hand-held, or lanyard
+capture can still verify when the number and name match and either the crest or heading is visible.
+Confidence floors are lower than the strict template path (0.72 for name and number instead of 0.90).
+
+Name matching tolerates only space placement — a detector that merges `MARIA SOFIA` into
+`MARIASOFIA` or splits it across two lines still matches. It never infers a missing name part,
+reorders given names, applies edit distance, or substitutes `O`/`0`.
 
 It does **not** accept uploads, process the back side, perform liveness, identify a face, or prove that
 the person holding a genuine card is its owner. A positive result is an eligibility signal, not an
@@ -119,6 +128,7 @@ so these results are not independent accuracy evidence.
 ## Documentation
 
 - [Phase 6 release evidence and remaining gates](docs/RELEASE_CHECKS.md)
+- [Relaxed alignment matching](docs/RELAXED_MATCHING.md)
 - [Web signup acceptance](docs/WEB_SIGNUP_ACCEPTANCE.md)
 - [Android signup acceptance](docs/ANDROID_SIGNUP_ACCEPTANCE.md)
 - [HTTP and registration integration contract](docs/INTEGRATION.md)

@@ -1,6 +1,12 @@
 import type { RegistrationDraft, StudentIdVerificationResponse } from "@monteai/types";
 
 const MAX_RECEIPT_LIFETIME_MS = 600_000;
+// The issuer signs a receipt whose lifetime is exactly MAX_RECEIPT_LIFETIME_MS, so
+// comparing it against the local clock with zero tolerance rejects a brand-new
+// receipt whenever this device's clock lags the issuer's by even a millisecond
+// (the normal case: the verifier runs on the server/host, not on the phone).
+// Allow the same skew the API already allows (IdVerification:ClockSkewSeconds).
+const CLOCK_SKEW_MS = 30_000;
 
 function identityBinding(draft: RegistrationDraft): string | undefined {
   if (draft.role !== "Student" || !draft.id || !draft.email || !draft.studentNumber) {
@@ -29,7 +35,7 @@ export function createRegistrationReceiptStore(now: () => number = Date.now) {
       if (
         !binding || result.outcome !== "verified" ||
         typeof result.receipt !== "string" || !result.receipt || result.receipt.length > 4096 ||
-        !Number.isFinite(remaining) || remaining <= 0 || remaining > MAX_RECEIPT_LIFETIME_MS
+        !Number.isFinite(remaining) || remaining <= 0 || remaining > MAX_RECEIPT_LIFETIME_MS + CLOCK_SKEW_MS
       ) return false;
 
       held = { binding, receipt: result.receipt, expiresAt };

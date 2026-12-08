@@ -4,6 +4,18 @@
   "school_name": "COLEGIO DE MONTALBAN",
   "width": 720,
   "height": 1120,
+  "matching": {
+    "mode": "relaxed",
+    "minimum_sharpness": 8.0,
+    "logo_minimum_score": 0.34,
+    "logo_search_box": [0.0, 0.0, 0.36, 0.24],
+    "card_search": {
+      "minimum_score": 0.28,
+      "minimum_area": 0.12,
+      "aspect": [0.42, 0.95],
+      "frame_aspect": [0.40, 1.00]
+    }
+  },
   "regions": {
     "school": [0.18, 0.005, 0.99, 0.082],
     "name": [0.003, 0.47, 0.997, 0.549],
@@ -12,14 +24,23 @@
     "seal": [0.65, 0.77, 1.0, 1.0]
   },
   "artwork": {
-    "logo": {"file": "assets/cdm-logo.png", "minimum_score": 0.48},
-    "seal": {"file": "assets/montalban-seal.png", "minimum_score": 0.42}
+    "logo": {
+      "file": "assets/cdm-logo.png",
+      "minimum_score": 0.48,
+      "required": true
+    },
+    "seal": {
+      "file": "assets/montalban-seal.png",
+      "minimum_score": 0.42,
+      "required": false
+    }
   },
   "colors": [
-    {"name": "green_header", "box": [0.03, 0.095, 0.55, 0.14], "lower": [32, 45, 25], "upper": [98, 255, 255], "minimum_fraction": 0.50},
-    {"name": "yellow_curve", "box": [0.04, 0.23, 0.14, 0.26], "lower": [15, 60, 60], "upper": [40, 255, 255], "minimum_fraction": 0.40},
-    {"name": "yellow_program", "box": [0.025, 0.65, 0.97, 0.695], "lower": [15, 60, 60], "upper": [40, 255, 255], "minimum_fraction": 0.45}
+    {"name": "green_header", "box": [0.03, 0.095, 0.55, 0.14], "lower": [32, 45, 25], "upper": [98, 255, 255], "minimum_fraction": 0.30},
+    {"name": "yellow_curve", "box": [0.04, 0.23, 0.14, 0.26], "lower": [15, 60, 60], "upper": [40, 255, 255], "minimum_fraction": 0.20},
+    {"name": "yellow_program", "box": [0.025, 0.65, 0.97, 0.695], "lower": [5, 60, 60], "upper": [40, 255, 255], "minimum_fraction": 0.25}
   ],
   "minimum_confidence": {"school": 0.82, "name": 0.90, "number": 0.90},
+  "relaxed_minimum_confidence": {"school": 0.60, "name": 0.72, "number": 0.72},
   "minimum_laplacian_variance": 30.0
 }

@@ -115,9 +115,9 @@ export default function SignUpFlow({
   const focusedRef = useRef(isFocused);
   focusedRef.current = isFocused;
   const [appActive, setAppActive] = useState(AppState.currentState === 'active');
-  const [firstName, setFirstName] = useState(pendingRegistration?.firstName ?? '');
+  const [firstName, setFirstName] = useState(() => (pendingRegistration?.firstName ?? '').toUpperCase());
   const [middleInitial, setMiddleInitial] = useState(pendingRegistration?.middleInitial ?? '');
-  const [lastName, setLastName] = useState(pendingRegistration?.lastName ?? '');
+  const [lastName, setLastName] = useState(() => (pendingRegistration?.lastName ?? '').toUpperCase());
   const [suffix, setSuffix] = useState(pendingRegistration?.suffix ?? '');
   const [institute, setInstitute] = useState(pendingRegistration?.institute ?? '');
   const [program, setProgram] = useState(pendingRegistration?.program ?? '');
@@ -470,9 +470,9 @@ export default function SignUpFlow({
 
                 {step === 2 && (
                   <>
-                    <TextField label="First / given names" icon="person" value={firstName} onChangeText={setFirstName} placeholder="All given names, in the printed order" autoCapitalize="words" maxLength={50} error={errors.firstName} />
+                    <TextField label="First / given names" icon="person" value={firstName} onChangeText={(v) => setFirstName(v.toUpperCase())} placeholder="All given names, in the printed order" autoCapitalize="characters" maxLength={50} error={errors.firstName} />
                     <TextField label="Middle initial (optional)" icon="person-outline" value={middleInitial} onChangeText={(v) => setMiddleInitial(v.toUpperCase())} placeholder="One letter, or leave empty" autoCapitalize="characters" maxLength={1} error={errors.middleInitial} />
-                    <TextField label="Last name" icon="person" value={lastName} onChangeText={setLastName} placeholder="Enter your printed last name" autoCapitalize="words" maxLength={50} error={errors.lastName} />
+                    <TextField label="Last name" icon="person" value={lastName} onChangeText={(v) => setLastName(v.toUpperCase())} placeholder="Enter your printed last name" autoCapitalize="characters" maxLength={50} error={errors.lastName} />
                     <TextField label="Suffix (optional)" icon="person-outline" value={suffix} onChangeText={setSuffix} placeholder="Jr., Sr., II, III" maxLength={10} error={errors.suffix} />
                   </>
                 )}
