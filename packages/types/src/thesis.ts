@@ -204,13 +204,14 @@ export interface ThesisSummary {
 
 
 export function toThesisSummary(dto: ThesisResponseDto): ThesisSummary {
+  const status = (dto.status ?? "Pending").trim().toLowerCase();
   return {
     id: dto.id,
     groupId: dto.groupId,
     title: dto.title ?? "Untitled",
     authors: dto.authors ?? [],
     institute: dto.institute ?? "-",
-    status: (dto.status?.toLowerCase() ?? "pending") as ThesisStatus,
+    status: (status === "published" ? "indexed" : status) as ThesisStatus,
     submittedDate: dto.submittedAt ?? dto.updatedAt,
     excerpt: dto.abstract,
     submitterRole: dto.submitterRole,
@@ -329,4 +330,3 @@ export function toViewerRole(role: string | null | undefined): ViewerRole {
       return "student";
   }
 }
-

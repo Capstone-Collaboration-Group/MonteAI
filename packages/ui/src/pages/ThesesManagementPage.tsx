@@ -26,6 +26,7 @@ import type {
 import { programFromInstitute } from "@monteai/types";
 import { getApiErrorMessage } from "@monteai/utils";
 import { ThesisCatalogPage } from "./ThesisCatalogPage";
+import type { ThesisCatalogPreset } from "../components/Thesis/catalogFilters";
 import {
   ThesisDeleteDialog,
   ThesisEditModal,
@@ -45,12 +46,14 @@ export interface ThesesManagementPageProps {
   thesisService: ThesisService;
   /** Signed-in profile (null while the profile query is still resolving). */
   profile: AuthUser | null;
+  catalogPreset?: ThesisCatalogPreset;
   onViewDetails?: (thesisId: string) => void;
 }
 
 export function ThesesManagementPage({
   thesisService,
   profile,
+  catalogPreset,
   onViewDetails,
 }: ThesesManagementPageProps) {
   const { mutate: ingest } = useIngestThesis(thesisService);
@@ -195,10 +198,12 @@ export function ThesesManagementPage({
   return (
     <>
       <ThesisCatalogPage
+        key={catalogPreset?.navigationKey}
         thesisService={thesisService}
         allowedActions={allowedActions}
         canUpload={canUpload}
         initialProgram={programFromInstitute(institute)}
+        preset={catalogPreset}
         showSubmitter={isAdmin || isProgramHead}
         onUploadThesis={() => {
           setUploadError(null);
