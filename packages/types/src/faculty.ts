@@ -1,23 +1,18 @@
-export interface CreateFacultyDto {
-  id: string;
-  email: string;
-  firstName: string;
-  middleInitial?: string;
-  lastName: string;
-  suffix?: string;
-  role: string;
-  institute: string;
-}
+import type { CreateManagedAccountDto } from "./auth";
 
+export type CreateFacultyDto = Omit<CreateManagedAccountDto, "role"> & {
+  institute: string;
+};
+
+/** Profile-only patch for a Faculty, Panelist, or Guest account. */
 export interface UpdateFacultyDto {
-  email?: string;
   firstName?: string;
+  /** Send an empty string to clear the value. */
   middleInitial?: string;
   lastName?: string;
+  /** Send an empty string to clear the value. */
   suffix?: string;
-  role?: string;
   institute?: string;
-  isActive?: boolean;
 }
 
 export interface FacultyResponseDto {

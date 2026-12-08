@@ -12,6 +12,7 @@ import {
   AccountDrawer,
   type AccountFormValues,
 } from "../components/Accounts";
+import { ManagedAccountDialogs, type ManagedAccountAction } from "../components/Accounts/ManagedAccountDialogs";
 
 interface FacultyPageProps {
   facultyService: FacultyService;
@@ -64,8 +65,9 @@ export function FacultyPage({
 
   const createAccount = useCreateAccount(accountService);
   const [accountDrawerOpen, setAccountDrawerOpen] = useState(false);
-  const canCreate =
-    !!accountService && (role === "Admin" || role === "ProgramHead");
+  const [accountAction, setAccountAction] = useState<ManagedAccountAction | null>(null);
+  const canManage = role === "Admin" || role === "ProgramHead";
+  const canCreate = !!accountService && canManage;
 
   const handleCreateAccount = async (values: AccountFormValues) => {
     const created = await createAccount.mutateAsync(toCreateDto(values));
@@ -91,6 +93,7 @@ export function FacultyPage({
         isLoading={loadingFaculty || loadingPH}
         hasError={!!facultyError || !!phError}
         onCreateNew={canCreate ? () => setAccountDrawerOpen(true) : onCreateNew}
+        onManage={canManage ? setAccountAction : undefined}
       />
 
       {canCreate && (
@@ -101,6 +104,13 @@ export function FacultyPage({
           submitting={createAccount.isPending}
           onSubmit={handleCreateAccount}
           onClose={() => setAccountDrawerOpen(false)}
+        />
+      )}
+      {canManage && accountAction && (
+        <ManagedAccountDialogs
+          action={accountAction}
+          facultyService={facultyService}
+          onClose={() => setAccountAction(null)}
         />
       )}
     </>

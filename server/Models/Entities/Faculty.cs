@@ -11,4 +11,11 @@ namespace server.Models.Entities
         [MaxLength(100)]
         public string? Institute { get; set; }
     }
+
+    public enum FacultyDeletionResult
+    {
+        Deleted,
+        NotFound,
+        InUse,
+    }
 }

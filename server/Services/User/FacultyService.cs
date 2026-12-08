@@ -38,14 +38,8 @@ namespace server.Services.User
 
         public async Task<UserResponseDto?> GetByIdAsync(string id)
         {
- 
             var result = await _repo.GetFacultyByIdAsync(id);
-            _logger.LogInformation("result is {result}", result);
-            var dto = _mapper.Map<UserResponseDto>(result);
-
- 
-
-            return dto;
+            return _mapper.Map<UserResponseDto>(result);
         }
 
         public async Task<bool> CreateAsync(RegisterUserDto createDto)
@@ -72,38 +66,46 @@ namespace server.Services.User
 
             return result;
         }
-        public async Task<bool> DeleteAsync(string id)
+        public Task<bool> UpdateProfileAsync(UpdateFacultyDto dto, string id)
         {
-            var faculty = await _repo.GetFacultyByIdAsync(id);
-            if (faculty is null) return false;
-
-            // Guest panelist delete: only external reviewer accounts
-            // (Role = "Guest") may be deleted here. Faculty / internal panelist /
-            // program head / admin rows are managed through their own flows.
-            if (!string.Equals(faculty.Role, "Guest", StringComparison.OrdinalIgnoreCase))
+            var faculty = new Faculty
             {
-                _logger.LogInformation(
-                    "Faculty delete rejected — only Guest panelist accounts can be deleted. Id: {Id}",
-                    id);
-                return false;
-            }
+                FirstName = dto.FirstName?.Trim(),
+                LastName = dto.LastName?.Trim(),
+                MiddleInitial = string.IsNullOrEmpty(dto.MiddleInitial)
+                    ? null : char.ToUpperInvariant(dto.MiddleInitial[0]),
+                Suffix = string.IsNullOrWhiteSpace(dto.Suffix) ? null : dto.Suffix.Trim(),
+                Institute = dto.Institute?.Trim(),
+                UpdatedAt = DateTime.UtcNow,
+            };
+            return _repo.UpdateFacultyAsync(faculty, id,
+                clearMiddleInitial: dto.MiddleInitial == "",
+                clearSuffix: dto.Suffix is not null && faculty.Suffix is null);
+        }
 
+        public async Task<FacultyDeletionResult> DeleteAsync(string id)
+        {
             var result = await _repo.DeleteFacultyAsync(id);
-            if (!result) return false;
+            if (result != FacultyDeletionResult.Deleted) return result;
 
-            // Remove the underlying Firebase sign-in account so the guest can no
-            // longer authenticate. Best-effort: the DB row is the source of truth.
+            // The app denies access once the profile is gone. Also clean up
+            // the Firebase identity, as with the original guest removal flow.
             try
             {
-                await FirebaseAuth.DefaultInstance.DeleteUserAsync(id);
+                var auth = FirebaseAuth.DefaultInstance;
+                if (auth is not null) await auth.DeleteUserAsync(id);
+                else _logger.LogWarning("Firebase Auth unavailable for removed account {Id}", id);
+            }
+            catch (FirebaseAuthException ex) when (ex.AuthErrorCode == AuthErrorCode.UserNotFound)
+            {
+                // The sign-in identity was already removed.
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Failed to delete Firebase user for deleted guest panelist {Id}", id);
+                _logger.LogError(ex, "Failed to delete Firebase user for removed account {Id}", id);
             }
 
-            _logger.LogInformation("Guest panelist with Id: {id} deleted successfully", id);
-            return true;
+            return result;
         }
 
     }

@@ -12,6 +12,14 @@ export const facultyKeys = {
     ["faculties", facultyId] as const,
 };
 
+function refreshFacultyDirectory(queryClient: ReturnType<typeof useQueryClient>) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: facultyKeys.all }),
+    queryClient.invalidateQueries({ queryKey: panelistScheduleKeys.all }),
+    queryClient.invalidateQueries({ queryKey: ["panelist-pool"] }),
+  ]);
+}
+
 // Get all faculties
 export function useFaculties(facultyService?: FacultyService) {
   return useQuery({
@@ -39,9 +47,7 @@ export function useCreateFaculty(facultyService: FacultyService) {
     mutationFn: (dto: CreateFacultyDto) =>
       facultyService.createFaculty(dto),
 
-    onSuccess: () => {
-      queryClient.invalidateQueries({queryKey: facultyKeys.all,});
-    },
+    onSuccess: () => refreshFacultyDirectory(queryClient),
   });
 }
 
@@ -53,9 +59,7 @@ export function useUpdateFaculty(facultyService: FacultyService) {
     mutationFn: ({facultyId, dto,}: {facultyId: string; dto: UpdateFacultyDto;}) =>
       facultyService.updateFaculty(facultyId, dto),
 
-    onSuccess: () => {
-      queryClient.invalidateQueries({queryKey: facultyKeys.all,});
-    },
+    onSuccess: (updated) => updated ? refreshFacultyDirectory(queryClient) : undefined,
   });
 }
 
@@ -71,9 +75,6 @@ export function useDeleteFaculty(facultyService?: FacultyService) {
       return facultyService.deleteFaculty(facultyId);
     },
 
-    onSuccess: () => {
-      queryClient.invalidateQueries({queryKey: facultyKeys.all,});
-      queryClient.invalidateQueries({queryKey: panelistScheduleKeys.all});
-    },
+    onSuccess: (deleted) => deleted ? refreshFacultyDirectory(queryClient) : undefined,
   });
 }
