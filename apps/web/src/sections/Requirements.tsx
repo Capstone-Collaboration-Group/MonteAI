@@ -111,7 +111,7 @@ export default function Requirements() {
               <p className="text-gray-600">Having issues? Here's how to get help:</p>
               <ul className="list-disc list-inside space-y-2 text-gray-600 pl-4">
                 <li><strong>In-app:</strong> Profile → Help & Support (opens email with device info pre-filled)</li>
-                <li><strong>Email:</strong> <a href="mailto:monteai-support@pnm.edu.ph" className="text-green-700 underline">monteai-support@pnm.edu.ph</a></li>
+                <li><strong>Email:</strong> <a href="mailto:charlesbernard.balaguer.041504@gmail.com" className="text-green-700 underline">charlesbernard.balaguer.041504@gmail.com</a></li>
                 <li><strong>Include:</strong> Device model, Android version, app version, steps to reproduce</li>
 </ul>
             </div>
