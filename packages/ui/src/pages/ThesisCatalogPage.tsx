@@ -6,7 +6,13 @@ import { THESIS_PROGRAMS, toThesisSummary } from "@monteai/types";
 import type { ThesisActionType, ThesisProgram } from "@monteai/types";
 import { ThesisCatalog, ThesisCatalogSkeleton } from "../components/Thesis";
 import type { CatalogNotice } from "../components/Thesis";
-import { STATUS_OPTIONS, type StatusFilter } from "../components/Thesis/catalogFilters";
+import {
+  initialCatalogFilters,
+  isStatusFilter,
+  type StatusFilter,
+  type StoredCatalogFilters,
+  type ThesisCatalogPreset,
+} from "../components/Thesis/catalogFilters";
 import { ErrorState } from "../components/common";
 
 // ── Filter persistence (sessionStorage) ─────────────────────────────────────
@@ -17,20 +23,13 @@ import { ErrorState } from "../components/common";
 // launch starts from the profile seed again.
 const FILTERS_STORAGE_KEY = "monteai.catalog.filters.v1";
 
-interface StoredCatalogFilters {
-  /** Program code, or an explicit null = "All Institutes". Undefined = not stored. */
-  program?: ThesisProgram | null;
-  status?: StatusFilter;
-  search?: string;
-}
-
 function readStoredFilters(): StoredCatalogFilters {
   try {
     const raw = sessionStorage.getItem(FILTERS_STORAGE_KEY);
     if (!raw) return {};
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null) return {};
-    const { program, status, search } = parsed as Record<string, unknown>;
+    const { program, status, search, navigationKey } = parsed as Record<string, unknown>;
 
     // Sanitize on read: an unknown program/status (stale enum, hand-edited
     // storage) falls back to the seed instead of poisoning the dropdowns.
@@ -42,11 +41,9 @@ function readStoredFilters(): StoredCatalogFilters {
               THESIS_PROGRAMS.some((p) => p.code === program)
             ? (program as ThesisProgram)
             : undefined,
-      status:
-        typeof status === "string" && (STATUS_OPTIONS as string[]).includes(status)
-          ? (status as StatusFilter)
-          : undefined,
+      status: isStatusFilter(status) ? status : undefined,
       search: typeof search === "string" ? search : undefined,
+      navigationKey: typeof navigationKey === "string" ? navigationKey : undefined,
     };
   } catch {
     return {};
@@ -82,6 +79,8 @@ interface ThesisCatalogPageProps {
    * their first render on profile load, so this is stable before mount.
    */
   initialProgram?: ThesisProgram | null;
+  /** Dashboard shortcut; takes precedence over saved filters on a new entry. */
+  preset?: ThesisCatalogPreset;
   /** Admin-side registry: show the Student / Faculty / Admin submitter chip. */
   showSubmitter?: boolean;
 }
@@ -97,30 +96,24 @@ export function ThesisCatalogPage({
   notice = null,
   onDismissNotice,
   initialProgram = null,
+  preset,
   showSubmitter = false,
   // onFilterClick, remove this comment if there will be future Filter features from the ThesisCatalog Component.
 }: ThesisCatalogPageProps) {
-  // Controlled filters, seeded ONCE from sessionStorage — the stored value
-  // wins over the profile institute seed (an explicit "All Institutes" is
-  // stored as null and kept), then owned here and mirrored back on every
-  // change so they survive remounts (skeleton swaps, detail → back, reload).
-  const [storedFilters] = useState(readStoredFilters);
-  const [program, setProgram] = useState<ThesisProgram | null>(
-    () => (storedFilters.program !== undefined ? storedFilters.program : initialProgram),
-  );
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>(
-    () => storedFilters.status ?? "None",
-  );
-  const [search, setSearch] = useState(() => storedFilters.search ?? "");
+  const [initialFilters] = useState(() => initialCatalogFilters(readStoredFilters(), initialProgram, preset));
+  const [program, setProgram] = useState<ThesisProgram | null>(initialFilters.program);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(initialFilters.status);
+  const [search, setSearch] = useState(initialFilters.search);
+  const navigationKey = preset?.navigationKey;
 
   useEffect(() => {
-    writeStoredFilters({ program, status: statusFilter, search });
-  }, [program, statusFilter, search]);
+    writeStoredFilters({ program, status: statusFilter, search, navigationKey });
+  }, [program, statusFilter, search, navigationKey]);
 
   const { theses: rawTheses, isLoading, isError, refetch } = useTheses(thesisService, program);
 
   const theses = useMemo(() => rawTheses.map(toThesisSummary), [rawTheses]);
-  const featuredThesis = theses[0];
+  const featuredThesis = theses.find((thesis) => statusFilter === "None" || thesis.status === statusFilter);
 
   const counts = useMemo(() => {
     const active = theses.filter((t) => t.status === "pending" || t.status === "revision").length;

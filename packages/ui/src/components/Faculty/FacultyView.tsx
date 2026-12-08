@@ -21,6 +21,8 @@ import type {
 import { fullNameHelper } from "@monteai/utils";
 import type { MemberRow } from "@monteai/types";
 import { FacultyViewSkeleton } from "./skeletons";
+import { AccountRowActions } from "../Accounts/AccountRowActions";
+import type { ManagedAccountAction } from "../Accounts/ManagedAccountDialogs";
 import {
   FacultyDetailPanel,
   type FacultyMemberDetail,
@@ -36,6 +38,7 @@ export interface FacultyViewProps {
   isLoading?: boolean;
   hasError?: boolean;
   onCreateNew?: () => void;
+  onManage?: (action: ManagedAccountAction) => void;
 }
 
 interface FacultyRow extends MemberRow {
@@ -44,7 +47,7 @@ interface FacultyRow extends MemberRow {
 
 // ─── Column definitions ───────────────────────────────────────────────────────
 
-function memberColumns(extraLabel: string): DataTableColumn<MemberRow>[] {
+function memberColumns(): DataTableColumn<FacultyRow>[] {
   return [
     {
       key: "name",
@@ -78,7 +81,7 @@ function memberColumns(extraLabel: string): DataTableColumn<MemberRow>[] {
     },
     {
       key: "extra",
-      label: extraLabel,
+      label: "Program Handled",
       render: (row) => (
         <span className="text-sm text-on-surface-variant">
           {row.extra || "—"}
@@ -105,11 +108,12 @@ export function FacultyView({
   isLoading = false,
   hasError = false,
   onCreateNew,
+  onManage,
 }: FacultyViewProps) {
   
   const [activeTab, setActiveTab] = useState<Tab>("faculty");
   const [search, setSearch] = useState("");
-  const [selected, setSelected] = useState<FacultyMemberDetail | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   // ── Normalise into flat MemberRow shape ────────────────────────────────────
   const facultyRows = useMemo<FacultyRow[]>(
@@ -178,9 +182,26 @@ export function FacultyView({
     { icon: GraduationCap, label: "Active Program Heads", value: activePH,            accent: "bg-green-100 text-green-700" },
   ];
 
-  const columns = memberColumns(
-    activeTab === "faculty" ? "Designation" : "Program Handled",
-  );
+  const selected = (activeTab === "faculty" ? facultyRows : programHeadRows)
+    .find((row) => row.id === selectedId)?._raw ?? null;
+  const columns = memberColumns().filter((column) => activeTab === "program-head" || column.key !== "extra");
+  if (activeTab === "faculty" && onManage) {
+    columns.push({
+      key: "actions",
+      label: "Actions",
+      render: (row) => {
+        if (row._raw.kind !== "faculty") return null;
+        const account = { ...row._raw, role: "Faculty" as const };
+        return (
+          <AccountRowActions
+            name={row.name}
+            onEdit={() => onManage({ type: "edit", account })}
+            onRemove={() => onManage({ type: "remove", account })}
+          />
+        );
+      },
+    });
+  }
 
   if (isLoading) {
     return <FacultyViewSkeleton />;
@@ -225,7 +246,7 @@ export function FacultyView({
           onValueChange={(val) => {
             setActiveTab(val as Tab);
             setSearch("");
-            setSelected(null);
+            setSelectedId(null);
           }}
         >
           <TabsList>
@@ -297,7 +318,7 @@ export function FacultyView({
               columns={columns}
               data={filteredRows}
               rowKey={(row) => row.id}
-              onRowClick={(row) => setSelected(row._raw)}
+              onRowClick={(row) => setSelectedId(row.id)}
               unstyled
             />
           )}
@@ -318,7 +339,7 @@ export function FacultyView({
       {/* ── Detail slide-over (left → right) ─────────────────────────────── */}
       <FacultyDetailPanel
         member={selected}
-        onClose={() => setSelected(null)}
+        onClose={() => setSelectedId(null)}
       />
     </div>
   );

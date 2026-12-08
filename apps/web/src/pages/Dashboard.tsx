@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { DashboardPage } from "@monteai/ui";
+import { DashboardPage, thesisCatalogNavigationState } from "@monteai/ui";
 import { useUserProfile } from "@monteai/hooks";
 import { profileService } from "../lib/authService";
 import { analyticsService } from "../lib/analyticsService";
@@ -21,7 +21,8 @@ export default function Dashboard() {
       analyticsService={analyticsService}
       canViewAnalytics={isAdmin}
       eyebrow={isAdmin ? "Administrator dashboard" : "Program Head dashboard"}
-      onBrowseTheses={() => navigate("/theses")}
+      onBrowseTheses={(status) => navigate("/theses", status ? { state: thesisCatalogNavigationState(status) } : undefined)}
+      onOpenSchedule={() => navigate("/schedule")}
       onOpenThesis={(thesisId) => navigate(`/thesis/view/${thesisId}`)}
     />
   );

@@ -6,6 +6,7 @@ import {
 } from "@monteai/types";
 import { handle404 } from "@monteai/utils";
 
+import { LiveAccountService } from "../account/accountService";
 import type { FacultyService } from "./types";
 
 export class LiveFacultyService implements FacultyService {
@@ -33,14 +34,22 @@ export class LiveFacultyService implements FacultyService {
     }
 
     async createFaculty(dto: CreateFacultyDto): Promise<FacultyResponseDto> {
-        const { data } = await this.client.post<FacultyResponseDto>(`faculty/create`,dto);
-        return data;
+        const account = await new LiveAccountService(this.client).createAccount({ ...dto, role: "Faculty" });
+        return {
+            ...account,
+            institute: account.institute ?? dto.institute,
+            middleInitial: account.middleInitial ?? undefined,
+            suffix: account.suffix ?? undefined,
+            isActive: account.isActive ?? undefined,
+        };
     }
 
-    async updateFaculty(facultyId: string,dto: UpdateFacultyDto): Promise<boolean> {
+    async updateFaculty(facultyId: string, dto: UpdateFacultyDto): Promise<boolean> {
         try {
-            const { data } = await this.client.patch<boolean>(`faculty/update/${facultyId}`,dto);
-            return data;
+            const { data } = await this.client.patch<{ result: boolean }>(
+                `faculty/update/${encodeURIComponent(facultyId)}`, dto,
+            );
+            return data.result;
         } catch (err) {
             return handle404(err, false);
         }
@@ -48,8 +57,11 @@ export class LiveFacultyService implements FacultyService {
 
     async deleteFaculty(facultyId: string): Promise<boolean> {
         try {
-            const { data } = await this.client.delete<boolean>(`faculty/delete/${facultyId}`);
-            return data;
+            const { data } = await this.client.delete<{ result: boolean }>(
+                `faculty/delete/${encodeURIComponent(facultyId)}`,
+                { timeout: 60_000 },
+            );
+            return data.result;
         } catch (err) {
             return handle404(err, false);
         }

@@ -13,8 +13,8 @@ import {
   DataTable,
   type DataTableColumn,
 } from "../common";
-import { Card, Button, Input } from "../../index";
-import { Users, Search, Building2, CheckCircle, Clock, Trash2 } from "lucide-react";
+import { Card, Input } from "../../index";
+import { Users, Search, Building2, CheckCircle, Clock } from "lucide-react";
 import type {
   PanelistResponseDto,
   PanelistAssignmentSummary,
@@ -24,6 +24,8 @@ import type {
 import { fullNameHelper } from "@monteai/utils";
 import { PanelistDetailPanel } from "./PanelistDetailPanel";
 import { PanelistViewSkeleton } from "./skeletons";
+import { AccountRowActions } from "../Accounts/AccountRowActions";
+import type { ManagedAccountAction } from "../Accounts/ManagedAccountDialogs";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -36,12 +38,8 @@ export interface PanelistViewProps {
   isLoading?: boolean;
   hasError?: boolean;
   onCreateNew?: () => void;
-  /**
-   * Staff-only delete hook (Admin / ProgramHead). When supplied, guest
-   * panelists get a "Remove" action in the Actions column; faculty and internal
-   * panelists never expose it.
-   */
-  onDelete?: (panelist: PanelistResponseDto) => void;
+  /** Admins and Program Heads see actions only on Faculty-backed accounts. */
+  onManage?: (action: ManagedAccountAction) => void;
 }
 
 interface PanelistRow extends Record<string, unknown> {
@@ -112,13 +110,14 @@ export function PanelistView({
   isLoading = false,
   hasError = false,
   onCreateNew,
-  onDelete,
+  onManage,
 }: PanelistViewProps) {
  
 
   const [activeTab, setActiveTab] = useState<Tab>("assigned");
   const [search, setSearch] = useState("");
-  const [selected, setSelected] = useState<PanelistResponseDto | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = panelists.find((person) => person.id === selectedId) ?? null;
 
   // ── Lookup map — mirrors ScheduleCalendar's panelistsById pattern ──────────
   const schedulesById = useMemo(() => {
@@ -197,33 +196,27 @@ export function PanelistView({
     },
   ];
 
-  const columns: DataTableColumn<PanelistRow>[] = [
-    ...panelistColumns(),
-    {
+  const columns = panelistColumns();
+  if (onManage) {
+    columns.push({
       key: "actions",
       label: "Actions",
-      render: (row) =>
-        row.panelistType === "Guest" && onDelete ? (
-          <div className="flex items-center justify-end">
-            <Button
-              variant="ghost"
-              className="px-3 py-1.5 text-xs text-error hover:text-error"
-              onClick={(e) => {
-                // Stop the row-click that opens the detail panel.
-                e.stopPropagation();
-                onDelete(row._raw);
-              }}
-            >
-              <span className="flex items-center gap-1.5">
-                <Trash2 className="h-3.5 w-3.5" /> Remove
-              </span>
-            </Button>
-          </div>
-        ) : (
-          <span className="text-xs text-on-surface-variant">—</span>
-        ),
-    },
-  ];
+      render: (row) => {
+        const role = row.panelistType;
+        if (role !== "Faculty" && role !== "Panelist" && role !== "Guest") {
+          return <span className="text-xs text-on-surface-variant">—</span>;
+        }
+        const account = { ...row._raw, role };
+        return (
+          <AccountRowActions
+            name={row.name}
+            onEdit={() => onManage({ type: "edit", account })}
+            onRemove={() => onManage({ type: "remove", account })}
+          />
+        );
+      },
+    });
+  }
   const tabLabel =
     activeTab === "assigned" ? "panelist" : "unassigned panelist";
 
@@ -351,7 +344,7 @@ export function PanelistView({
                 columns={columns}
                 data={filteredRows}
                 rowKey={(row) => row.id}
-                onRowClick={(row) => setSelected(row._raw)}
+                onRowClick={(row) => setSelectedId(row.id)}
                 unstyled
               />
             )}
@@ -372,7 +365,7 @@ export function PanelistView({
       {/* ── Detail panel ──────────────────────────────────────────────────── */}
       <PanelistDetailPanel
         panelist={selected}
-        onClose={() => setSelected(null)}
+        onClose={() => setSelectedId(null)}
         schedulesById={schedulesById}
       />
     </PageLayout>
