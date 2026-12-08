@@ -1,5 +1,5 @@
 export default function DownloadSection() {
-  const apkUrl = "https://github.com/your-org/monteai/releases/latest/download/monteskolar.apk";
+  const apkUrl = "https://drive.google.com/drive/folders/1v3CgJRxOkMM_3NVn_UW05W5SzujtRB4O";
   const version = "1.0.0";
   const buildDate = "October 2026";
   const fileSize = "45 MB";

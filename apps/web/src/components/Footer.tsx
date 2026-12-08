@@ -34,11 +34,11 @@ export default function Footer() {
                 />
                 <a
                   className="text-xs sm:text-sm text-on-surface-variant hover:text-primary transition-colors underline"
-                  href="mailto:info@pnm.edu.ph"
+                  href="mailto:charlesbernard.balaguer.041504@gmail.com"
                   rel="noopener noreferrer"
                   target="_blank"
                 >
-                  info@pnm.edu.ph
+                  contact@support
                 </a>
               </div>
               <div className="flex items-center gap-3">
