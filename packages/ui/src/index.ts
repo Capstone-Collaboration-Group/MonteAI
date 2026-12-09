@@ -12,6 +12,8 @@ export * from "./components/Sidebar";
 export * from "./components/Schedule";
 export * from "./components/Settings";
 export * from "./components/Backup";
+export { ThesisReviewTimeline } from "./components/Thesis/ThesisReviewTimeline";
+export { toThesisLifecycleStatus } from "./components/Thesis/reviewTimeline";
 
 export * from "./pages";
 export * from "./components/common";

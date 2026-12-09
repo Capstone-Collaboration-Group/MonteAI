@@ -1,9 +1,14 @@
+using AutoMapper;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using server.Data;
+using server.Mappings;
 using server.Models.DTOs.Thesis;
 using server.Models.Entities;
 using server.Repositories;
+using server.Services.Interfaces;
+using server.Services.Theses;
 
 namespace server.Tests;
 
@@ -139,5 +144,49 @@ public sealed class ThesisCatalogRepositoryTests : IAsyncLifetime
         var visible = await _repository.GetCatalogAsync(new ThesisCatalogFilter(null, "indexed"), 0, 20, Student);
         Assert.DoesNotContain(visible, thesis => thesis.Id == hidden.Id);
         Assert.False(await _repository.CanViewAsync(hidden.Id, Student));
+    }
+
+    [Fact]
+    public async Task ThesisDetailAndMySubmissionIncludeTheDefenseBooking()
+    {
+        var group = AddGroup("ICS");
+        var thesis = AddThesis("Scheduled", 0, group);
+        var booking = new Schedule
+        {
+            ScheduleId = Guid.NewGuid(), ResearchGroup = group, ScheduledBy = Admin.Id,
+            Date = new DateOnly(2026, 12, 10), StartTime = new TimeOnly(9, 30),
+            EndingTime = new TimeOnly(10, 30), RoomVenue = "Room 201",
+        };
+        _db.Schedules.Add(booking);
+        await _db.SaveChangesAsync();
+        var leader = group.Leader!;
+        leader.GroupId = group.Id;
+        await _db.SaveChangesAsync();
+        _db.ChangeTracker.Clear();
+
+        var mapper = new MapperConfiguration(config => config.AddProfile<MappingProfile>(), NullLoggerFactory.Instance).CreateMapper();
+        var service = new ThesisService(_repository, null!, null!, new StudentRepository(_db),
+            NullLogger<ThesisService>.Instance, mapper, null!, null!, new UnchangedAbstracts(), null!, null!);
+        var caller = new ThesisCaller { Id = leader.Id, Role = "Student" };
+
+        foreach (var dto in new[] { await service.GetByIdAsync(thesis.Id, caller), await service.GetMyThesisAsync(caller.Id) })
+        {
+            Assert.NotNull(dto);
+            Assert.Equal("Scheduled", dto.Status);
+            Assert.Equal(group.Id, dto.GroupId);
+            Assert.Equal(booking.Date.ToDateTime(booking.StartTime), dto.ScheduledAt);
+            Assert.Equal(booking.RoomVenue, dto.ScheduledVenue);
+        }
+    }
+
+    private sealed class UnchangedAbstracts : IThesisAbstractService
+    {
+        public Task ResolveAbstractsAsync(IEnumerable<ThesisResponseDto> dtos) => Task.CompletedTask;
+        public Task SetAbstractAsync(Guid thesisId, int versionNumber, string text, IReadOnlyList<string>? authors = null, string? publicationYear = null) => throw new NotSupportedException();
+        public Task<string?> GetLatestAsync(Guid thesisId) => throw new NotSupportedException();
+        public Task<StoredAbstractMetadata?> GetStoredMetadataAsync(Guid thesisId) => throw new NotSupportedException();
+        public Task UpdateAbstractAsync(Guid thesisId, string text) => throw new NotSupportedException();
+        public Task RemoveVersionAsync(Guid thesisId, int versionNumber) => throw new NotSupportedException();
+        public Task DeleteThesisAsync(Guid thesisId) => throw new NotSupportedException();
     }
 }

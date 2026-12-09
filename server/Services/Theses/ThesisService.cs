@@ -185,7 +185,6 @@ namespace server.Services.Theses
 
             if (schedule is not null)
             {
-                dto.GroupId = schedule.GroupId;
                 dto.ScheduledAt = schedule.Date.ToDateTime(schedule.StartTime);
                 dto.ScheduledVenue = schedule.RoomVenue;
             }
@@ -203,9 +202,7 @@ namespace server.Services.Theses
             var result = await _thesisRepo.GetThesisByIdAsync(id);
             if (result == null) return null;
 
-            var dto = _mapper.Map<ThesisResponseDto>(result);
-            await _abstractService.ResolveAbstractsAsync(new[] { dto });
-            await ResolveSubmitterRolesAsync(new[] { dto });
+            var dto = await ToResponseWithAbstractsAsync(result);
             _logger.LogInformation("Thesis with Id: {id} successfully fetched", result.Id);
             return dto;
         }
@@ -285,7 +282,7 @@ namespace server.Services.Theses
 
         private async Task<ThesisResponseDto> ToResponseWithAbstractsAsync(ThesisEntity thesis)
         {
-            var dto = _mapper.Map<ThesisResponseDto>(thesis);
+            var dto = MapThesisToResponse(thesis);
             await _abstractService.ResolveAbstractsAsync(new[] { dto });
             await ResolveSubmitterRolesAsync(new[] { dto });
             return dto;

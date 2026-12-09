@@ -1,58 +1,6 @@
-// packages/ui/src/components/Thesis/ThesisStatusTimeline.tsx
-import { CheckCircle, Circle } from "lucide-react";
 import type { ThesisResponseDto, ViewerRole } from "@monteai/types";
-import { formatPhtDate, formatPhtTime } from "@monteai/utils";
 import { HamburgerButton } from "../common/Hamburger";
-
-interface TimelineStep {
-  key: string;
-  label: string;
-  date: string | undefined;
-  reached: boolean;
-  isCurrent: boolean;
-}
-
-function formatDateTime(iso: string) {
-  return { date: formatPhtDate(iso), time: formatPhtTime(iso) };
-}
-
-function buildTimeline(thesis: ThesisResponseDto): TimelineStep[] {
-  const status = thesis.status?.toLowerCase() ?? "pending";
-
-  const steps = [
-    { key: "submitted", label: "Submitted", date: thesis.submittedAt },
-    { key: "pending", label: "Pending", date: thesis.submittedAt },
-    { key: "scheduled", label: "Scheduled", date: thesis.scheduledAt },
-    { key: "revision", label: "Under Review", date: thesis.reviewedAt },
-    { key: "approved", label: "Approved", date: thesis.approvedAt },
-    { key: "rejected", label: "Rejected", date: thesis.rejectedAt },
-    { key: "indexed", label: "Published", date: thesis.indexedAt },
-  ];
-
-  const filtered = steps.filter((s) => {
-    if (s.key === "rejected" && status !== "rejected") return false;
-    if (s.key === "approved" && status === "rejected") return false;
-    if (s.key === "indexed" && status === "rejected") return false;
-    return true;
-  });
-
-  const ORDER = [
-    "submitted",
-    "pending",
-    "scheduled",
-    "revision",
-    "approved",
-    "indexed",
-    "rejected",
-  ];
-  const currentIndex = ORDER.indexOf(status);
-
-  return filtered.map((s) => ({
-    ...s,
-    reached: ORDER.indexOf(s.key) <= currentIndex,
-    isCurrent: s.key === status,
-  }));
-}
+import { ThesisReviewTimeline } from "./ThesisReviewTimeline";
 
 interface ThesisStatusTimelineProps {
   thesis: ThesisResponseDto;
@@ -67,12 +15,11 @@ export function ThesisStatusTimeline({
   isCollapsed,
   onToggle,
 }: ThesisStatusTimelineProps) {
-  const timeline = buildTimeline(thesis);
   const isReviewer = role === "adviser" || role === "faculty" || role === "program_head" || role === "admin";
 
   return (
     <aside
-      className={`flex shrink-0 flex-col border-r border-outline-variant bg-white transition-all duration-300 ${
+      className={`flex shrink-0 flex-col border-r border-outline-variant bg-surface transition-all duration-300 ${
         isCollapsed ? "w-12" : "w-64"
       }`}
     >
@@ -134,70 +81,7 @@ export function ThesisStatusTimeline({
               </p>
             </div>
 
-            {/* Steps */}
-            <div className="flex flex-col">
-              {timeline.map((step, idx) => {
-                const isLast = idx === timeline.length - 1;
-                const dt = step.date ? formatDateTime(step.date) : null;
-
-                return (
-                  <div key={step.key} className="relative flex gap-3">
-                    {!isLast && (
-                      <div
-                        className={`absolute left-[9px] top-5 h-full w-px ${
-                          step.reached ? "bg-primary" : "bg-outline-variant"
-                        }`}
-                      />
-                    )}
-
-                    <div className="relative z-10 mt-0.5 shrink-0">
-                      {step.reached ? (
-                        <CheckCircle
-                          className={`h-[18px] w-[18px] ${
-                            step.isCurrent ? "text-primary" : "text-primary"
-                          }`}
-                        />
-                      ) : (
-                        <Circle className="h-[18px] w-[18px] text-outline-variant" />
-                      )}
-                    </div>
-
-                    <div className={`${isLast ? "pb-0" : "pb-5"}`}>
-                      <p
-                        className={`text-sm font-semibold leading-none ${
-                          step.isCurrent
-                            ? "text-primary"
-                            : step.reached
-                              ? "text-on-surface-variant"
-                              : "text-outline"
-                        }`}
-                      >
-                        {step.label}
-                      </p>
-                      {dt ? (
-                        <>
-                          <p className="mt-0.5 text-xs text-outline">
-                            {dt.date}
-                          </p>
-                          <p className="text-xs text-outline">{dt.time}</p>
-                        </>
-                      ) : (
-                        <p className="mt-0.5 text-xs text-outline">—</p>
-                      )}
-                      {step.isCurrent && (
-                        <span className="mt-2 inline-block rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
-                          {step.label === "Approved"
-                            ? "Formally accepted"
-                            : step.label === "Rejected"
-                              ? "Thesis rejected"
-                              : `Currently ${step.label.toLowerCase()}`}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            <ThesisReviewTimeline thesis={thesis} showTime />
 
             {/* Reviewer notes */}
             {isReviewer && (
