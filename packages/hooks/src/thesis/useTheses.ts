@@ -1,7 +1,8 @@
-import  { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
+import  { useQuery, useInfiniteQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import type { ThesisService } from "@monteai/api";
 import type { SubmitThesisDto, UpdateThesisDto, IngestThesisDto,
     ThesisProgram,
+    ThesisCatalogFilter,
     CreateAnnotationDto,
     ResolveAnnotationDto,
  } from "@monteai/types";
@@ -39,6 +40,47 @@ export function useTheses(thesisService: ThesisService, program?: ThesisProgram 
         featuredThesis: query.data && query.data.length > 0 ? query.data[0] : null 
         // Note: Change the featuredThesis logic if you rely on a specific flag (e.g., query.data.find(t => t.isFeatured))
     };
+}
+
+/** Unlike the recent list, every page is scoped to both catalog filters. */
+export function useThesisCatalog(thesisService: ThesisService, filter: ThesisCatalogFilter, enabled = true) {
+    return useInfiniteQuery({
+        queryKey: [...thesesKeys.all, "catalog", filter.program ?? null, filter.status ?? null],
+        queryFn: ({ pageParam, signal }) => thesisService.getCatalogPage(filter, pageParam, signal),
+        initialPageParam: 1,
+        getNextPageParam: (lastPage, _pages, lastPageParam) => lastPage.hasMore ? lastPageParam + 1 : undefined,
+        enabled,
+    });
+}
+
+export function useThesisCatalogSearch(
+    thesisService: ThesisService,
+    search: string,
+    filter: ThesisCatalogFilter,
+    enabled: boolean,
+) {
+    return useQuery({
+        queryKey: [...thesesKeys.all, "catalog-search", filter.program ?? null, filter.status ?? null, search],
+        enabled: enabled && !!search,
+        queryFn: async ({ signal }) => {
+            const exact = await thesisService.searchTheses(search, "exact", filter, signal);
+            if (exact.length >= 3) return { theses: exact, usedSemantic: false };
+
+            try {
+                const related = await thesisService.searchTheses(search, "semantic", filter, signal);
+                const exactIds = new Set(exact.map((thesis) => thesis.id));
+                const additional = related.filter((thesis) => !exactIds.has(thesis.id));
+                return { theses: [...exact, ...additional].slice(0, 10), usedSemantic: additional.length > 0 };
+            } catch (error) {
+                if (signal.aborted || exact.length === 0) throw error;
+                return {
+                    theses: exact,
+                    usedSemantic: false,
+                    warning: "Closest matches couldn't be loaded. Showing direct matches instead.",
+                };
+            }
+        },
+    });
 }
 // Dashboard aggregates (GET /thesis/counts). Separate from the catalog list so
 // the dashboard never has to download rows just to count them — the totals

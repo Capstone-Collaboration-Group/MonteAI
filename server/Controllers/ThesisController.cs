@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Azure.Storage.Sas;
 using Microsoft.AspNetCore.Authorization;
@@ -35,6 +36,8 @@ namespace server.Controllers
         public async Task<IActionResult> Search(
             [FromQuery(Name = "q")] string? query,
             [FromQuery] string? mode,
+            [FromQuery] string? program,
+            [FromQuery] string? status,
             CancellationToken cancellationToken)
         {
             if (string.IsNullOrWhiteSpace(query))
@@ -53,7 +56,8 @@ namespace server.Controllers
                 query.Trim(),
                 string.Equals(mode, "semantic", StringComparison.OrdinalIgnoreCase),
                 caller,
-                cancellationToken);
+                cancellationToken,
+                new ThesisCatalogFilter(program, status));
 
             // Query & Activity Monitoring — feeds "most searched topics" and
             // the chat suggestion cards. Never fails the search itself.
@@ -136,6 +140,20 @@ namespace server.Controllers
             var result = await _service.GetFirst20ThesisAsync(program, caller);
 
             return Ok(result);
+        }
+
+        [HttpGet("catalog")]
+        public async Task<IActionResult> GetCatalogPage(
+            [FromQuery] string? program,
+            [FromQuery] string? status,
+            CancellationToken cancellationToken,
+            [FromQuery, Range(1, 1_000_000)] int page = 1)
+        {
+            var caller = ThesisCaller.FromClaims(User);
+            if (caller is null) return Unauthorized();
+
+            return Ok(await _service.GetCatalogPageAsync(
+                new ThesisCatalogFilter(program, status), page, caller, cancellationToken));
         }
         // Pending / For Revision submissions whose research group can still be
         // scheduled — data source for the drag-and-drop panel on the schedule

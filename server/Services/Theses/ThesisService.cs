@@ -91,16 +91,33 @@ namespace server.Services.Theses
 
         }
 
+        public async Task<ThesisCatalogPageDto> GetCatalogPageAsync(
+            ThesisCatalogFilter filter,
+            int page,
+            ThesisCaller caller,
+            CancellationToken cancellationToken = default)
+        {
+            const int pageSize = 20;
+            var records = await _thesisRepo.GetCatalogAsync(
+                filter, (page - 1) * pageSize, pageSize + 1, caller, cancellationToken);
+            var dtos = records.Take(pageSize).Select(MapThesisToResponse).ToList();
+            await _abstractService.ResolveAbstractsAsync(dtos);
+            await ResolveSubmitterRolesAsync(dtos);
+
+            return new ThesisCatalogPageDto { Items = dtos, HasMore = records.Count > pageSize };
+        }
+
         public async Task<IReadOnlyList<ThesisResponseDto>> SearchAsync(
             string query,
             bool semantic,
             ThesisCaller? caller,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            ThesisCatalogFilter? filter = null)
         {
             if (!semantic)
             {
                 var exactMatches = await _thesisRepo.SearchCatalogAsync(
-                    query, 10, caller, cancellationToken);
+                    query, 10, caller, cancellationToken, filter);
                 var exactDtos = exactMatches.Select(MapThesisToResponse).ToList();
                 await _abstractService.ResolveAbstractsAsync(exactDtos);
                 await ResolveSubmitterRolesAsync(exactDtos);
@@ -116,13 +133,13 @@ namespace server.Services.Theses
                 .Where(id => id.HasValue)
                 .Select(id => id!.Value)
                 .Distinct()
-                .Take(10)
                 .ToList();
             var matches = await _thesisRepo.GetThesesByIdsAsync(
-                thesisIds, caller, cancellationToken);
+                thesisIds, caller, cancellationToken, filter);
             var matchesById = matches.ToDictionary(thesis => thesis.Id);
             var orderedMatches = thesisIds
                 .Where(matchesById.ContainsKey)
+                .Take(10)
                 .Select(id => matchesById[id])
                 .Select(MapThesisToResponse)
                 .ToList();

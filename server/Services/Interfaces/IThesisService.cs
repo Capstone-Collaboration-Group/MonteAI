@@ -13,11 +13,17 @@ namespace server.Services.Interfaces
         Task<IEnumerable<ThesisResponseDto>> GetFirst20ThesisAsync(
             string? program = null,
             ThesisCaller? caller = null);
+        Task<ThesisCatalogPageDto> GetCatalogPageAsync(
+            ThesisCatalogFilter filter,
+            int page,
+            ThesisCaller caller,
+            CancellationToken cancellationToken = default);
         Task<IReadOnlyList<ThesisResponseDto>> SearchAsync(
             string query,
             bool semantic,
             ThesisCaller? caller,
-            CancellationToken cancellationToken = default);
+            CancellationToken cancellationToken = default,
+            ThesisCatalogFilter? filter = null);
 
         /// <param name="caller">When provided, hidden rows (visibility filter)
         /// resolve to null → the endpoint 404s instead of leaking existence.</param>

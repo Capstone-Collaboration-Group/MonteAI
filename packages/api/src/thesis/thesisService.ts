@@ -3,6 +3,8 @@ import type {
     SubmitThesisDto,
     ThesisResponseDto,
     ThesisCountsDto,
+    ThesisCatalogFilter,
+    ThesisCatalogPageDto,
     UpdateThesisDto,
     IngestThesisDto,
     IngestThesisResponseDto,
@@ -62,6 +64,13 @@ export class LiveThesisService implements ThesisService {
             return handle404(err, []);
         }
     }
+    async getCatalogPage(filter: ThesisCatalogFilter, page: number, signal?: AbortSignal): Promise<ThesisCatalogPageDto> {
+        const { data } = await this.client.get<ThesisCatalogPageDto>(`/thesis/catalog`, {
+            params: { ...filter, page },
+            signal,
+        });
+        return data;
+    }
     // Dashboard aggregates — the server runs one grouped query, so this never
     // downloads the catalog just to count it. Errors rethrow (no silent zeros:
     // a failed count must be visible, not rendered as 0).
@@ -69,9 +78,10 @@ export class LiveThesisService implements ThesisService {
         const { data } = await this.client.get<ThesisCountsDto>(`/thesis/counts`);
         return data;
     }
-    async searchTheses(query: string, mode: "exact" | "semantic"): Promise<ThesisResponseDto[]> {
+    async searchTheses(query: string, mode: "exact" | "semantic", filter?: ThesisCatalogFilter, signal?: AbortSignal): Promise<ThesisResponseDto[]> {
         const { data } = await this.client.get<ThesisResponseDto[]>(`/thesis/search`, {
-            params: { q: query, mode },
+            params: { q: query, mode, ...filter },
+            signal,
         });
         return data;
     }

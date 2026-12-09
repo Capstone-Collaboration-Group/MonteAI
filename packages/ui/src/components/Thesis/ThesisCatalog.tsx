@@ -1,7 +1,6 @@
 // packages/ui/src/components/Thesis/ThesisCatalog.tsx
-import { useEffect, useState } from "react";
-import { toThesisSummary, THESIS_PROGRAMS, instituteMatchesProgram } from "@monteai/types";
-import type { ThesisSummary, ThesisResponseDto, ThesisCatalogCounts, ThesisActionType, ThesisProgram } from "@monteai/types";
+import { THESIS_PROGRAMS } from "@monteai/types";
+import type { ThesisSummary, ThesisCountsDto, ThesisActionType, ThesisProgram } from "@monteai/types";
 import { STATUS_OPTIONS, type StatusFilter } from "./catalogFilters";
 
 import { FeaturedThesisCard } from "./FeaturedThesisCard";
@@ -11,6 +10,7 @@ import { PageHeader, PageLayout} from "../common";
 import { Input } from "../Input";
 import { Button } from "../Button";
 import { Alert } from "../common/Alert";
+import { ErrorState } from "../common/ErrorState";
 import { LoaderCircle, Search, UploadCloud, X } from "lucide-react";
 
 /** Status banner for catalog operations (edit/delete results, load failures). */
@@ -22,9 +22,16 @@ export interface CatalogNotice {
 interface ThesisCatalogProps {
   featuredThesis: ThesisSummary | null;
   theses: ThesisSummary[];
-  thesisData: ThesisResponseDto[];
-  counts: ThesisCatalogCounts;
+  counts: ThesisCountsDto | null;
+  countsError?: boolean;
   isLoading?: boolean;
+  loadError?: string;
+  onRetry?: () => void;
+  onLoadMore?: () => void;
+  loadingMore?: boolean;
+  loadMoreError?: boolean;
+  usedSemantic?: boolean;
+  searchWarning?: string;
   onViewDetails?: (thesisId: string) => void;
   onSelectThesis?: (thesisId: string) => void;
   onThesisAction?: (thesisId: string, action: ThesisActionType) => void;
@@ -35,7 +42,6 @@ interface ThesisCatalogProps {
   /** Optional banner above the catalog (edit/delete results, load failures). */
   notice?: CatalogNotice | null;
   onDismissNotice?: () => void;
-  searchTheses: (query: string, mode: "exact" | "semantic") => Promise<ThesisResponseDto[]>;
   /**
    * Institute filter (null = All Institutes). Controlled by the owning page,
    * which seeds it from the account's own institute. Omit to hide the control.
@@ -57,15 +63,21 @@ interface ThesisCatalogProps {
   onSearchChange?: (value: string) => void;
   /** Admin-side registry: show the Student / Faculty / Admin submitter chip. */
   showSubmitter?: boolean;
-  // onFilterClick?: () => void;
 }
-const SPARSE_SEARCH_THRESHOLD = 3;
 
 export function ThesisCatalog({
   featuredThesis,
   theses,
-  thesisData,
   counts,
+  countsError = false,
+  isLoading = false,
+  loadError,
+  onRetry,
+  onLoadMore,
+  loadingMore = false,
+  loadMoreError = false,
+  usedSemantic = false,
+  searchWarning,
 
   onViewDetails,
   onSelectThesis,
@@ -75,7 +87,6 @@ export function ThesisCatalog({
   onUploadThesis,
   notice = null,
   onDismissNotice,
-  searchTheses,
   program = null,
   onProgramChange,
   statusFilter = "None",
@@ -83,116 +94,21 @@ export function ThesisCatalog({
   search = "",
   onSearchChange,
   showSubmitter = false,
-  // onFilterClick,  
 }: ThesisCatalogProps) {
-  // statusFilter/search are controlled (owned by ThesisCatalogPage) so they
-  // survive remounts; only the ephemeral search RESULT state lives here.
-  const [searchResults, setSearchResults] = useState<ThesisSummary[] | null>(null);
-  const [searchMode, setSearchMode] = useState<"exact" | "semantic" | null>(null);
-  // A restored (persisted) query starts "loading" so the list shows the
-  // searching state while the debounced search re-runs on mount, instead of
-  // flashing an empty result.
-  const [searchLoading, setSearchLoading] = useState(() => Boolean(search.trim()));
-  const [searchComplete, setSearchComplete] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-
-  useEffect(() => {
-    const timeoutId = window.setTimeout(() => setDebouncedSearch(search.trim()), 400);
-    return () => window.clearTimeout(timeoutId);
-  }, [search]);
-
-  useEffect(() => {
-    const query = debouncedSearch.trim();
-    if (!query) return;
-
-    let active = true;
-    const timeoutId = window.setTimeout(async () => {
-      try {
-        const exactDtos = await searchTheses(query, "exact");
-        if (!active) return;
-        const exactResults = exactDtos.map(toThesisSummary);
-
-        if (exactResults.length >= SPARSE_SEARCH_THRESHOLD) {
-          setSearchResults(exactResults);
-          setSearchMode("exact");
-          setSearchComplete(true);
-          setSearchLoading(false);
-          return;
-        }
-
-        setSearchResults(exactResults);
-        setSearchMode("exact");
-        try {
-          const semanticDtos = await searchTheses(query, "semantic");
-          if (!active) return;
-          const semanticResults = semanticDtos.map(toThesisSummary);
-          const exactIds = new Set(exactResults.map((thesis) => thesis.id));
-          setSearchResults([
-            ...exactResults,
-            ...semanticResults.filter((thesis) => !exactIds.has(thesis.id)),
-          ].slice(0, 10));
-          setSearchMode("semantic");
-        } catch {
-          if (!active) return;
-          if (exactResults.length > 0) {
-            setSearchError("Closest matches couldn't be loaded. Showing direct matches instead.");
-          } else {
-            setSearchError("Search is unavailable right now. Try again in a moment.");
-          }
-        }
-        setSearchComplete(true);
-        setSearchLoading(false);
-      } catch {
-        if (!active) return;
-        setSearchError("Search is unavailable right now. Try again in a moment.");
-        setSearchComplete(true);
-        setSearchLoading(false);
-      }
-    }, 0);
-
-    return () => {
-      active = false;
-      window.clearTimeout(timeoutId);
-    };
-  }, [debouncedSearch, searchTheses]);
-
-  const handleSearchChange = (value: string) => {
-    onSearchChange?.(value);
-    setDebouncedSearch("");
-    setSearchResults(null);
-    setSearchMode(null);
-    setSearchError(null);
-    setSearchComplete(false);
-    setSearchLoading(Boolean(value.trim()));
-  };
-
   const isSearching = Boolean(search.trim());
-  const listTheses = isSearching ? searchResults ?? [] : theses;
-  const filteredTheses = listTheses.filter((item) => {
-    if (statusFilter !== "None" && item.status !== statusFilter) return false;
-
-    // The main list is already institute-filtered server-side (?program=), but
-    // search results are not — searchTheses has no program param — so the
-    // institute chip is applied client-side to both paths (keyword lists match
-    // the server's, so the two filters agree).
-    if (program && !instituteMatchesProgram(item.institute, program)) return false;
-
-    return true;
-  });
 
  return (
     // 2. Wrap the whole screen in PageLayout, allowing internal scrolling
     <PageLayout className="overflow-y-auto">
       
       {/* 3. Keep your content constrained and centered */}
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 p-8">
+      <div className="mx-auto flex w-full min-w-0 max-w-7xl flex-col gap-6 p-4 sm:p-6 xl:p-8">
         
         <PageHeader
           eyebrow="Thesis management"
           title="Catalog"
           actions={
-            <>
+            <div className="flex flex-wrap items-center gap-3">
               {canUpload && onUploadThesis && (
                 <Button
                   type="button"
@@ -206,7 +122,7 @@ export function ThesisCatalog({
                 </Button>
               )}
 
-              <div className="relative w-full sm:w-80">
+              <div className="relative w-full xl:w-72">
                 <Search
                   aria-hidden="true"
                   className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-outline"
@@ -215,10 +131,10 @@ export function ThesisCatalog({
                   aria-label="Search theses by title, author, or keywords"
                   placeholder="Search by title, author, or keywords"
                   value={search}
-                  onChange={(e) => handleSearchChange(e.currentTarget.value)}
+                  onChange={(e) => onSearchChange?.(e.currentTarget.value)}
                   className="rounded-full border-outline-variant bg-surface-container-low pl-9 pr-9"
                 />
-                {searchLoading && (
+                {isSearching && isLoading && (
                   <LoaderCircle
                     aria-label="Searching theses"
                     className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-primary"
@@ -226,8 +142,7 @@ export function ThesisCatalog({
                 )}
               </div>
 
-              {/* 4. Swapped native <select> for your reusable Select component */}
-              <div className="w-44">
+              <div className="min-w-32 flex-1">
                 <select
                   aria-label="Filter by institute"
                   value={program ?? "all"}
@@ -236,7 +151,7 @@ export function ThesisCatalog({
                       e.target.value === "all" ? null : (e.target.value as ThesisProgram)
                     )
                   }
-                  className="rounded-full bg-surface-container-low"
+                  className="h-10 w-full rounded-full border border-outline-variant bg-surface-container-low px-3 text-sm"
                 >
                   <option value="all">All Institutes</option>
                   {THESIS_PROGRAMS.map((p) => (
@@ -247,14 +162,14 @@ export function ThesisCatalog({
                 </select>
               </div>
 
-              <div className="w-48">
+              <div className="min-w-28 flex-1">
                 <select
                   aria-label="Filter by status"
                   value={statusFilter}
                   onChange={(e) =>
                     onStatusFilterChange?.(e.target.value as StatusFilter)
                   }
-                  className="rounded-full bg-surface-container-low"
+                  className="h-10 w-full rounded-full border border-outline-variant bg-surface-container-low px-3 text-sm"
                 >
                   {STATUS_OPTIONS.map((s) => (
                     <option key={s} value={s}>
@@ -263,7 +178,7 @@ export function ThesisCatalog({
                   ))}
                 </select>
               </div>
-            </>
+            </div>
           }
         />
 
@@ -287,50 +202,48 @@ export function ThesisCatalog({
           </div>
         )}
 
-        {isSearching ? (
+        {isSearching && !isLoading && !loadError && (
           <div className="flex flex-wrap items-center gap-2 text-sm text-on-surface-variant" aria-live="polite">
-            {searchMode === "semantic" && !searchLoading && (
+            {usedSemantic && (
               <span className="rounded-full bg-surface-container-high px-3 py-1 text-xs font-medium">
                 Showing closest matches
               </span>
             )}
-            {!searchLoading && searchComplete && !searchError && (
-              <span>{filteredTheses.length} results</span>
-            )}
-            {searchError && <span role="status">{searchError}</span>}
+            <span>{theses.length} results</span>
+            {searchWarning && <span>{searchWarning}</span>}
           </div>
+        )}
+        {!isSearching && (
+          <div className={`grid min-w-0 gap-5 ${featuredThesis ? "xl:grid-cols-[minmax(0,1fr)_minmax(18rem,360px)]" : ""}`}>
+            {featuredThesis && <FeaturedThesisCard thesis={featuredThesis} onViewDetails={onViewDetails} />}
+            <SubmissionHealthCard counts={counts} hasError={countsError} />
+          </div>
+        )}
+        {loadError ? (
+          <ErrorState title={isSearching ? "Search unavailable" : "Thesis catalog unavailable"} message={loadError} onRetry={onRetry} />
         ) : (
-          <p className="text-sm text-on-surface-variant">
-            Reviewing {counts.active} active submissions and {counts.archived} archived works.
-          </p>
+          <ThesisListView
+            theses={theses}
+            emptyMessage={program || statusFilter !== "None" || isSearching
+              ? "No theses match your current filters."
+              : "No theses are available yet. New submissions and archived works will appear here."}
+            isLoading={isLoading}
+            loadingMessage={isSearching ? "Searching theses…" : "Loading theses…"}
+            onSelect={onViewDetails ?? onSelectThesis}
+            onAction={onThesisAction}
+            allowedActions={allowedActions}
+            showSubmitter={showSubmitter}
+          />
         )}
 
-        {!isSearching && featuredThesis ? (
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_360px]">
-            <FeaturedThesisCard thesis={featuredThesis} onViewDetails={onViewDetails} />
-            <SubmissionHealthCard theses={thesisData} />
+        {onLoadMore && (
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {loadMoreError && <p className="text-sm text-error" role="alert">Couldn't load more theses.</p>}
+            <Button type="button" variant="secondary" onClick={onLoadMore} disabled={loadingMore}>
+              {loadingMore ? "Loading more…" : loadMoreError ? "Try again" : "Load more theses"}
+            </Button>
           </div>
-        ) : null}
-
-        <ThesisListView
-          theses={filteredTheses}
-          emptyMessage={
-            searchError
-              ? searchError
-              : isSearching && searchComplete && searchResults?.length === 0
-              ? "No theses found. Try different keywords or check the spelling."
-              : isSearching
-              ? "No theses match your current search or status filter."
-              : theses.length === 0
-              ? "No theses are available yet. New submissions and archived works will appear here."
-              : "No theses match your current search or status filter."
-          }
-          isLoading={searchLoading}
-          onSelect={onViewDetails ?? onSelectThesis}
-          onAction={onThesisAction}
-          allowedActions={allowedActions}
-          showSubmitter={showSubmitter}
-        />
+        )}
       </div>
     </PageLayout>
   );

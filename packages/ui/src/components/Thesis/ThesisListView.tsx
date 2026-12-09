@@ -79,6 +79,7 @@ interface ThesisListViewProps {
   theses: ThesisSummary[];
   emptyMessage?: string;
   isLoading?: boolean;
+  loadingMessage?: string;
   onSelect?: (thesisId: string) => void;
   onAction?: (thesisId: string, action: ThesisActionType) => void;
   defaultView?: "list" | "grid";
@@ -145,6 +146,7 @@ export function ThesisListView({
   theses,
   emptyMessage = "No theses are available.",
   isLoading = false,
+  loadingMessage = "Loading theses…",
   onSelect,
   onAction,
   defaultView = "list",
@@ -195,7 +197,7 @@ export function ThesisListView({
           aria-live="polite"
         >
           <LoaderCircle className="h-5 w-5 animate-spin text-primary" />
-          Searching theses…
+          {loadingMessage}
         </div>
       ) : theses.length === 0 ? (
         <EmptyState

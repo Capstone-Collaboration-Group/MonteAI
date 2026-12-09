@@ -19,6 +19,13 @@ namespace server.Repositories.Interfaces
             string? program = null,
             ThesisCaller? caller = null);
 
+        Task<IReadOnlyList<Thesis>> GetCatalogAsync(
+            ThesisCatalogFilter filter,
+            int skip,
+            int take,
+            ThesisCaller? caller,
+            CancellationToken cancellationToken = default);
+
         /// <summary>
         /// Whether <paramref name="caller"/> may see this thesis at all — the
         /// single-thesis form of the shared visibility filter. Used to 404
@@ -79,11 +86,13 @@ namespace server.Repositories.Interfaces
             string term,
             int limit,
             ThesisCaller? caller,
-            CancellationToken cancellationToken = default);
+            CancellationToken cancellationToken = default,
+            ThesisCatalogFilter? filter = null);
         Task<IReadOnlyList<Thesis>> GetThesesByIdsAsync(
             IReadOnlyCollection<Guid> thesisIds,
             ThesisCaller? caller,
-            CancellationToken cancellationToken = default);
+            CancellationToken cancellationToken = default,
+            ThesisCatalogFilter? filter = null);
 
         Task<Thesis> SubmitAsync(Thesis thesis);
 

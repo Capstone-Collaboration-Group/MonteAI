@@ -94,6 +94,16 @@ namespace server.Models.DTOs.Thesis
 
     }
 
+    public sealed record ThesisCatalogFilter(string? Program, string? Status);
+
+    public sealed class ThesisCatalogPageDto
+    {
+        public IReadOnlyList<ThesisResponseDto> Items { get; init; } = [];
+        public bool HasMore { get; init; }
+    }
+
+    public sealed record ThesisIndexedYearDto(int Year, int Count);
+
     // ── Catalog counts (GET /thesis/counts) ──────────────────────────────────
     // ONE grouped query over the Theses table: no thesis rows travel to the
     // client, so the dashboard can show institution-wide totals instead of the
@@ -112,6 +122,8 @@ namespace server.Models.DTOs.Thesis
         public int Approved { get; set; }
         public int Scheduled { get; set; }
         public int Indexed { get; set; }
+        /// <summary>Indexed records with a known indexing date, grouped by year.</summary>
+        public List<ThesisIndexedYearDto> IndexedByYear { get; set; } = [];
         public int Rejected { get; set; }
 
         /// <summary>Any stored status this endpoint does not recognize.</summary>
