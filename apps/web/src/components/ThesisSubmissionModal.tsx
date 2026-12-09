@@ -15,7 +15,7 @@ type Step = "metadata" | "upload" | "confirm";
 type SubmissionMode = "initial" | "revision";
 
 const STEPS: Record<Step, { label: string; title: string; description: string }> = {
-  metadata: { label: "Details", title: "Manuscript details", description: "Add the title and abstract that reviewers will see." },
+  metadata: { label: "Details", title: "Manuscript details", description: "Add the title and abstract reviewers will see. Enter N/A if the abstract isn't ready yet." },
   upload: { label: "PDF", title: "Upload your manuscript", description: "Choose the PDF you want to submit for review." },
   confirm: { label: "Review", title: "Review your submission", description: "Make sure the information and attachment are correct before you send them." },
 };

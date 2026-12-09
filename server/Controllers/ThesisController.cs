@@ -537,8 +537,9 @@ namespace server.Controllers
             catch (KeyNotFoundException) { return NotFound(new { Message = "Thesis not found." }); }
         }
 
-        // Deletes a SINGLE version — latest-only (3→2→1). Deleting the final
-        // remaining version cascades into deleting the whole thesis.
+        // Deletes a SINGLE version — latest-only (3→2→1). While the defense is
+        // scheduled the initial version is protected; otherwise deleting the
+        // final version cascades into deleting the whole thesis.
         [HttpDelete("{thesisId}/versions/{versionId}")]
         [Authorize(Roles = "Student,Admin")]
         public async Task<IActionResult> DeleteThesisVersionById(Guid thesisId, Guid versionId)

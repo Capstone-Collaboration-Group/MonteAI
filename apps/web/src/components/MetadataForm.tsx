@@ -20,15 +20,17 @@ interface MetadataFormProps {
 
 export function MetadataForm({ onNext, initialData, program, institute, members }: MetadataFormProps) {
   const [title, setTitle] = useState(initialData?.title ?? "");
-  const [abstract, setAbstract] = useState(initialData?.abstract ?? "");
+  // Initial submissions may not have an abstract yet; the placeholder keeps the
+  // record readable until the group supplies one in a revision.
+  const [abstract, setAbstract] = useState(initialData?.abstract ?? "N/A");
   const titleId = useId();
   const abstractId = useId();
-  const valid = Boolean(title.trim() && abstract.trim());
+  const valid = Boolean(title.trim());
 
   return (
     <form className="space-y-5" onSubmit={(event) => {
       event.preventDefault();
-      if (valid) onNext({ title: title.trim(), abstract: abstract.trim(), program, institute, members });
+      if (valid) onNext({ title: title.trim(), abstract: abstract.trim() || "N/A", program, institute, members });
     }}>
       <div className="space-y-1.5">
         <label htmlFor={titleId} className="text-sm font-semibold text-on-surface">Thesis title</label>
@@ -51,7 +53,7 @@ export function MetadataForm({ onNext, initialData, program, institute, members 
           onChange={(event) => setAbstract(event.target.value)}
           placeholder="Summarize the purpose, methods, and key findings of your research."
           rows={4}
-          required
+          helperText="Enter N/A if the abstract isn't ready yet — you can add it in a later revision."
         />
       </div>
 

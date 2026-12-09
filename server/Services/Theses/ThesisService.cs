@@ -878,17 +878,18 @@ namespace server.Services.Theses
 
             if (versions.Count == 0) return false;
 
-            // Everything but the newest version gets pruned — and each pruned
-            // version takes its blob/annotations/abstract entry with it, so
-            // pruning can't leak storage.
-            var pruned = versions.Take(versions.Count - 1).ToList();
-            if (pruned.Count > 0)
-            {
-                var result = await _thesisVersionRepo.DeleteAllExceptLatestAsync(thesisId);
-                if (!result) return false;
+            // A scheduled defense depends on the initial version, so pruning
+            // must keep version 1 while the thesis is scheduled. Unscheduled
+            // submissions may drop it along with the other older versions.
+            var isScheduled = string.Equals(thesis.Status, "Scheduled", StringComparison.OrdinalIgnoreCase);
+            var pruned = versions
+                .Where(v => v.Id != versions[^1].Id && (!isScheduled || v.VersionNumber > 1))
+                .ToList();
 
-                foreach (var version in pruned)
-                    await CleanupVersionAsync(thesisId, version);
+            foreach (var version in pruned)
+            {
+                if (!await _thesisVersionRepo.DeleteAsync(version.Id)) return false;
+                await CleanupVersionAsync(thesisId, version);
             }
 
             return true;
@@ -911,6 +912,14 @@ namespace server.Services.Theses
             var versions = (await _thesisVersionRepo.GetVersionsByThesisId(thesisId))
                 .OrderBy(v => v.VersionNumber)
                 .ToList();
+
+            // A scheduled defense hangs off the initial submission; deleting it
+            // would leave the booking without a manuscript. Once the defense is
+            // no longer scheduled, the initial version may be removed normally.
+            var isScheduled = string.Equals(thesis.Status, "Scheduled", StringComparison.OrdinalIgnoreCase);
+            if (version.VersionNumber <= 1 && isScheduled)
+                throw new InvalidOperationException(
+                    "The initial version can't be deleted because the defense is scheduled.");
 
             // Latest-only rule: versions are pruned from the top (3→2→1) so
             // version history stays contiguous.

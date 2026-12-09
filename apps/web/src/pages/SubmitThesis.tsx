@@ -106,8 +106,8 @@ export default function SubmitThesis() {
               </span>
               <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">No manuscript submitted yet</h2>
               <p className="mt-2 max-w-lg text-sm leading-relaxed text-on-surface-variant">
-                {isStudent ? "Your group has not submitted a thesis. Start by adding the title, abstract, and PDF manuscript."
-                  : "Start by adding your thesis title, abstract, and PDF manuscript."}
+                {isStudent ? "Your group has not submitted a thesis. Start by adding the title and PDF manuscript — the abstract can be added later."
+                  : "Start by adding your thesis title and PDF manuscript — the abstract can be added later."}
               </p>
               {canSubmit && (
                 <Button type="button" className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl" onClick={() => setModalMode("initial")}>
@@ -120,7 +120,7 @@ export default function SubmitThesis() {
               <ul className="mt-3 space-y-3 text-sm text-on-surface-variant">
                 {[
                   "Prepare a single PDF, up to 25 MB.",
-                  "Have your final title and abstract ready.",
+                  "Have your title ready, and enter N/A if the abstract isn't final yet.",
                   isStudent ? "Confirm your research group details." : "Check your author and institute details.",
                 ].map((item) => (
                   <li key={item} className="flex items-start gap-2">

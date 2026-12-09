@@ -56,6 +56,9 @@ interface ThesisPDFViewerLayoutProps {
   canDeleteAnnotation?: (annotation: AnnotationResponseDto) => boolean;
   /** Show the delete-version button (leader/admin, latest version only). */
   canDeleteVersion?: boolean;
+  /** Set when the owner could delete versions but the active one is the
+   *  protected initial version — renders the button disabled with the reason. */
+  deleteVersionBlockedReason?: string;
   deleteDialogOpen?: boolean;
   isDeletingVersion?: boolean;
   onRequestDelete?: () => void;
@@ -112,6 +115,7 @@ export function ThesisPDFViewerLayout({
   onApproveAll,
   canDeleteAnnotation,
   canDeleteVersion = false,
+  deleteVersionBlockedReason,
   deleteDialogOpen = false,
   isDeletingVersion = false,
   onRequestDelete,
@@ -259,12 +263,14 @@ export function ThesisPDFViewerLayout({
           )}
 
           {/* ── Delete latest version (group leader / admin only) ── */}
-          {canShowThesisWorkflow && canDeleteVersion && (
+          {canShowThesisWorkflow && (canDeleteVersion || deleteVersionBlockedReason) && (
             <Button
               type="button"
               variant="danger"
               onClick={onRequestDelete}
-              disabled={isDeletingVersion}
+              disabled={!canDeleteVersion || isDeletingVersion}
+              title={deleteVersionBlockedReason}
+              aria-label={deleteVersionBlockedReason ? `Delete Version — ${deleteVersionBlockedReason}` : undefined}
               className="flex shrink-0 items-center gap-1.5 text-sm"
             >
               <Trash2 className="h-4 w-4" />

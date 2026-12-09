@@ -551,8 +551,9 @@ export const mockThesisService: ThesisService = {
         return true;
     },
 
-    // Latest-only delete (3→2→1); deleting the final version removes the whole
-    // thesis + its annotations — same cascade as the server.
+    // Latest-only delete (3→2→1). While the defense is scheduled the initial
+    // version is protected; deleting the final version otherwise removes the
+    // whole thesis + its annotations — same rules as the server.
     async deleteThesisVersion(thesisId: string, versionId: string): Promise<boolean> {
         await delay(300);
         const versions = versionsMap.get(thesisId);
@@ -561,6 +562,14 @@ export const mockThesisService: ThesisService = {
         const sorted = [...versions].sort((a, b) => a.versionNumber - b.versionNumber);
         const target = sorted.find((v) => v.id === versionId);
         if (!target) return false;
+
+        const thesis = thesesMap.get(thesisId);
+        const isScheduled = (thesis?.status ?? "").trim().toLowerCase() === "scheduled";
+        if (target.versionNumber <= 1 && isScheduled) {
+            throw new Error(
+                "The initial version can't be deleted because the defense is scheduled."
+            );
+        }
 
         if (sorted[sorted.length - 1].id !== versionId) {
             throw new Error("Only the latest thesis version can be deleted.");

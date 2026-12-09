@@ -16,6 +16,7 @@ import type {
   ResolveAnnotationDto,
   ViewerRole,
 } from "@monteai/types";
+import { normalizeThesisStatus } from "@monteai/types";
 import {
   useThesisVersions,
   useAnnotationsLive,
@@ -432,17 +433,25 @@ export function ThesisPDFViewerPage({
 
   // Owner-only delete: the signed-in student must be the leader of THIS
   // thesis's research group (thesis.groupId === the user's group) — leaders of
-  // other groups and reviewers never see the button. Also latest-only; the
-  // server re-checks both (403 / 400).
-  const canDeleteVersion =
+  // other groups and reviewers never see the button. Latest-only, and while a
+  // defense is scheduled the initial version is locked; the server re-checks
+  // all of these.
+  const isVersionOwner =
     role === "student" &&
     isGroupLeader &&
     !!thesis?.groupId &&
     currentGroupId != null &&
-    thesis.groupId === currentGroupId &&
-    !!activeVersion &&
-    !!latestVersion &&
-    activeVersion.id === latestVersion.id;
+    thesis.groupId === currentGroupId;
+  const isLatestVersionActive =
+    !!activeVersion && !!latestVersion && activeVersion.id === latestVersion.id;
+  const isInitialVersion = activeVersion?.versionNumber === 1;
+  const isScheduled = normalizeThesisStatus(thesis?.status) === "scheduled";
+  const initialVersionLocked = isInitialVersion && isScheduled;
+  const canDeleteVersion = isVersionOwner && isLatestVersionActive && !initialVersionLocked;
+  const deleteVersionBlockedReason =
+    isVersionOwner && isLatestVersionActive && initialVersionLocked
+      ? "The initial version can't be deleted because the defense is scheduled."
+      : undefined;
 
   const handleRequestDelete = useCallback(() => setDeleteDialogOpen(true), []);
 
@@ -550,6 +559,7 @@ export function ThesisPDFViewerPage({
         onApproveAll={handleApproveAll}
         canDeleteAnnotation={canDeleteAnnotation}
         canDeleteVersion={canDeleteVersion}
+        deleteVersionBlockedReason={deleteVersionBlockedReason}
         deleteDialogOpen={deleteDialogOpen}
         isDeletingVersion={isDeletingVersion}
         onRequestDelete={handleRequestDelete}
