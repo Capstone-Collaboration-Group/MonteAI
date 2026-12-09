@@ -17,7 +17,7 @@ import { VersionSelector } from "./VersionSelector";
 import { PDFHighlightViewer, type PDFHighlightViewerHandle, type PdfOutlineItem } from "./PDFHighlightViewer";
 import { Button } from "../Button";
 import { PageLayout } from "../common";
-import { ThesisPDFViewerSkeleton } from "./skeletons";
+import { AnnotationSidebarSkeleton, ThesisPDFViewerSkeleton } from "./skeletons";
 import type { ViewerRole } from "../../pages/ThesisPDFViewer";
 import { ThesisStatusTimeline } from "../Thesis/ThesisStatusTime";
 import { ScheduleDefenseModal } from "../Schedule";
@@ -32,6 +32,8 @@ interface ThesisPDFViewerLayoutProps {
   unresolvedCount: number;
   resolvedCount: number;
   isLoading: boolean;
+  annotationsLoading?: boolean;
+  annotationsUnavailable?: boolean;
   isGenerating: boolean;
   isCreating: boolean;
   isResolving: boolean;
@@ -95,6 +97,8 @@ export function ThesisPDFViewerLayout({
   unresolvedCount,
   resolvedCount,
   isLoading,
+  annotationsLoading = false,
+  annotationsUnavailable = false,
   isGenerating,
   isCreating,
   isResolving,
@@ -149,6 +153,34 @@ export function ThesisPDFViewerLayout({
   setCurrentPage(page);
   pdfViewerRef.current?.scrollToPage(page);
 }, []);
+
+  const reviewSidebar = annotationsLoading ? (
+    <AnnotationSidebarSkeleton />
+  ) : annotationsUnavailable ? (
+    <p role="status" className="p-4 text-sm text-on-surface-variant">Review notes are unavailable right now.</p>
+  ) : (
+    <AnnotationSidebar
+      annotations={annotations}
+      editableAnnotation={editableAnnotation}
+      isUpdating={isUpdatingAnnotation}
+      onEdit={onUpdateAnnotation}
+      unresolvedCount={unresolvedCount}
+      resolvedCount={resolvedCount}
+      isResolving={isResolving}
+      canApprove={canApprove}
+      isApproving={isApproving}
+      canDeleteAnnotation={canDeleteAnnotation}
+      onApprove={onApprove}
+      onApproveAll={onApproveAll}
+      onResolve={onResolve}
+      onDelete={onDelete}
+      onJumpToPage={handleJumpToPage}
+      canAddNote={canAddNote}
+      noteLimitReached={noteLimitReached}
+      isCreating={isCreating}
+      onAddNote={onAddNote}
+    />
+  );
 
   return (
     <PageLayout className="relative">
@@ -320,27 +352,7 @@ export function ThesisPDFViewerLayout({
 
           {canShowThesisWorkflow && (
             <aside className="hidden w-80 shrink-0 overflow-y-auto border-l border-outline-variant bg-white lg:block">
-              <AnnotationSidebar
-                annotations={annotations}
-                editableAnnotation={editableAnnotation}
-                isUpdating={isUpdatingAnnotation}
-                onEdit={onUpdateAnnotation}
-                unresolvedCount={unresolvedCount}
-                resolvedCount={resolvedCount}
-                isResolving={isResolving}
-                canApprove={canApprove}
-                isApproving={isApproving}
-                canDeleteAnnotation={canDeleteAnnotation}
-                onApprove={onApprove}
-                onApproveAll={onApproveAll}
-                onResolve={onResolve}
-                onDelete={onDelete}
-                onJumpToPage={handleJumpToPage}
-                canAddNote={canAddNote}
-                noteLimitReached={noteLimitReached}
-                isCreating={isCreating}
-                onAddNote={onAddNote}
-              />
+              {reviewSidebar}
             </aside>
           )}
         </div>
@@ -392,27 +404,7 @@ export function ThesisPDFViewerLayout({
               </button>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto">
-              <AnnotationSidebar
-                annotations={annotations}
-                editableAnnotation={editableAnnotation}
-                isUpdating={isUpdatingAnnotation}
-                onEdit={onUpdateAnnotation}
-                unresolvedCount={unresolvedCount}
-                resolvedCount={resolvedCount}
-                isResolving={isResolving}
-                canApprove={canApprove}
-                isApproving={isApproving}
-                canDeleteAnnotation={canDeleteAnnotation}
-                onApprove={onApprove}
-                onApproveAll={onApproveAll}
-                onResolve={onResolve}
-                onDelete={onDelete}
-                onJumpToPage={handleJumpToPage}
-                canAddNote={canAddNote}
-                noteLimitReached={noteLimitReached}
-                isCreating={isCreating}
-                onAddNote={onAddNote}
-              />
+              {reviewSidebar}
             </div>
           </aside>
         </div>
