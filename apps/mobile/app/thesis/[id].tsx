@@ -209,6 +209,10 @@ export default function ThesisViewerScreen() {
     profile.position === 'Leader' &&
     !!thesis?.groupId &&
     profile.researchGroup?.id === thesis.groupId;
+  // While the defense is scheduled the initial version anchors the booking, so
+  // only later revisions may be removed. Unscheduled theses can drop any
+  // version, including v1.
+  const isScheduledDefense = (thesis?.status ?? '').trim().toLowerCase() === 'scheduled';
   // Versions arrive ascending; the latest (last) is the only deletable one.
   const latestVersionId = versions.length > 0 ? versions[versions.length - 1].id : null;
 
@@ -240,6 +244,7 @@ export default function ThesisViewerScreen() {
 
   const confirmDeleteVersion = useCallback(
     (version: ThesisVersion) => {
+      if (version.versionNumber <= 1 && isScheduledDefense) return;
       const isLastVersion = versions.length <= 1;
       Alert.alert(
         isLastVersion ? 'Delete this thesis?' : `Delete version ${version.versionNumber}?`,
@@ -258,7 +263,7 @@ export default function ThesisViewerScreen() {
         ],
       );
     },
-    [versions.length, performDeleteVersion],
+    [isScheduledDefense, versions.length, performDeleteVersion],
   );
 
   return (
@@ -411,7 +416,7 @@ export default function ThesisViewerScreen() {
                     {v.changeNote ? ` · ${v.changeNote}` : ''}
                   </Text>
                 </View>
-                {canDeleteVersions && v.id === latestVersionId ? (
+                {canDeleteVersions && (v.versionNumber > 1 || !isScheduledDefense) && v.id === latestVersionId ? (
                   <Pressable
                     onPress={(e) => {
                       e.stopPropagation();

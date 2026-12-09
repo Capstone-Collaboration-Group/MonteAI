@@ -1,5 +1,9 @@
 import { isAxiosError } from "axios";
 
+export function getApiErrorStatus(error: unknown): number | undefined {
+  return isAxiosError(error) ? error.response?.status : undefined;
+}
+
 /**
  * Best-effort human-readable message from an API error.
  * Prefers the server's `message`/`Message` body (e.g. schedule conflict

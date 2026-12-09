@@ -1,4 +1,5 @@
 import { useState, useCallback } from "react";
+import { ArrowLeft } from "lucide-react";
 import { AnnotationEditLockedError, AnnotationLimitError } from "@monteai/api";
 import type {
   ThesisService,
@@ -15,6 +16,7 @@ import type {
   ResolveAnnotationDto,
   ViewerRole,
 } from "@monteai/types";
+import { normalizeThesisStatus } from "@monteai/types";
 import {
   useThesisVersions,
   useAnnotationsLive,
@@ -32,9 +34,10 @@ import {
   useAuth,
   useDeleteThesisVersion,
 } from "@monteai/hooks";
-import { getApiErrorMessage } from "@monteai/utils";
+import { getApiErrorMessage, getApiErrorStatus } from "@monteai/utils";
 import { toast } from "../components/toast";
-import { ConfirmDialog } from "../components/common";
+import { ConfirmDialog, ErrorState } from "../components/common";
+import { Button } from "../components/Button";
 import { ThesisPDFViewerLayout } from "../components/Thesis";
 
 export type { ViewerRole } from "@monteai/types";
@@ -155,7 +158,9 @@ export function ThesisPDFViewerPage({
   const currentUid =
     annotationService.currentReviewerId?.() ?? user?.uid ?? null;
 
-  const { thesis } = useThesis(thesisService, thesisId);
+  const thesisQuery = useThesis(thesisService, thesisId);
+  const { thesis } = thesisQuery;
+  const canLoadVersions = thesis !== null && !thesisQuery.isError;
 
   // ── Self-review guard ────────────────────────────────────────────────
   // A faculty member must never hold reviewer powers over the manuscript THEY
@@ -173,26 +178,23 @@ export function ThesisPDFViewerPage({
   // (canAnnotate is derived further down: it also depends on whether this
   // viewer has already left their one comment on the active version.)
 
-  const { versions, latestVersion, isLoading: versionsLoading } = useThesisVersions(
-    thesisService,
-    thesisId
-  );
+  const versionsQuery = useThesisVersions(thesisService, canLoadVersions ? thesisId : "");
+  const { versions, latestVersion } = versionsQuery;
 
-  const activeVersionId = selectedVersionId ?? latestVersion?.id ?? null;
-  const activeVersion = versions.find((v) => v.id === activeVersionId) ?? latestVersion;
+  const activeVersion = versions.find((v) => v.id === selectedVersionId) ?? latestVersion;
+  const activeVersionId = activeVersion?.id ?? null;
 
   // Resolve the signed download URL for whichever version is active.
   // activeVersion.filePath is the raw blob path and isn't directly fetchable by the browser.
-  const { fileUrl, isLoading: urlLoading } = useVersionFileUrl(
-    thesisService,
-    activeVersionId ?? ""
-  );
+  const fileQuery = useVersionFileUrl(thesisService, !versionsQuery.isError ? (activeVersionId ?? "") : "");
+  const { fileUrl } = fileQuery;
 
   // Annotations are streamed live from Firestore for the active version.
   const {
     annotations: allAnnotations,
     isLoading: annotationsLoading,
-  } = useAnnotationsLive(annotationService, thesisId, activeVersionId ?? "");
+    error: annotationsError,
+  } = useAnnotationsLive(fileUrl && !fileQuery.isError ? annotationService : null, thesisId, activeVersionId ?? "");
 
   // ── Approval gate ─────────────────────────────────────────────────────
   // Faculty / program-head comments are created "pending": only an Admin or
@@ -225,7 +227,8 @@ export function ThesisPDFViewerPage({
   const isAnnotator = ANNOTATOR_ROLES.includes(effectiveRole);
   // Popup gate: annotator AND their one comment on this version is still
   // free (the popup would hit AnnotationLimitError otherwise).
-  const canAnnotate = isAnnotator && !capActive;
+  const canAddNotes = isAnnotator && !annotationsLoading && !annotationsError;
+  const canAnnotate = canAddNotes && !capActive;
 
   // Newest first — the most recent own comment is the editable one, and only
   // while it's still pending. The approval roles (Admin / Program Head) are
@@ -430,17 +433,25 @@ export function ThesisPDFViewerPage({
 
   // Owner-only delete: the signed-in student must be the leader of THIS
   // thesis's research group (thesis.groupId === the user's group) — leaders of
-  // other groups and reviewers never see the button. Also latest-only; the
-  // server re-checks both (403 / 400).
-  const canDeleteVersion =
+  // other groups and reviewers never see the button. Latest-only, and while a
+  // defense is scheduled the initial version is locked; the server re-checks
+  // all of these.
+  const isVersionOwner =
     role === "student" &&
     isGroupLeader &&
     !!thesis?.groupId &&
     currentGroupId != null &&
-    thesis.groupId === currentGroupId &&
-    !!activeVersion &&
-    !!latestVersion &&
-    activeVersion.id === latestVersion.id;
+    thesis.groupId === currentGroupId;
+  const isLatestVersionActive =
+    !!activeVersion && !!latestVersion && activeVersion.id === latestVersion.id;
+  const isInitialVersion = activeVersion?.versionNumber === 1;
+  const isScheduled = normalizeThesisStatus(thesis?.status) === "scheduled";
+  const initialVersionLocked = isInitialVersion && isScheduled;
+  const canDeleteVersion = isVersionOwner && isLatestVersionActive && !initialVersionLocked;
+  const deleteVersionBlockedReason =
+    isVersionOwner && isLatestVersionActive && initialVersionLocked
+      ? "The initial version can't be deleted because the defense is scheduled."
+      : undefined;
 
   const handleRequestDelete = useCallback(() => setDeleteDialogOpen(true), []);
 
@@ -485,11 +496,41 @@ export function ThesisPDFViewerPage({
     facultyService,
     programHeadService,
     adminService,
-    canSchedule && (effectiveRole === "admin" || effectiveRole === "program_head"),
+    canLoadVersions && canSchedule && (effectiveRole === "admin" || effectiveRole === "program_head"),
     panelistScheduleService,
   );
   const { mutateAsync: createSchedule } = useCreateSchedule(scheduleService);
   const scheduledBy = user?.displayName ?? user?.email ?? "";
+
+  const reads = [thesisQuery, versionsQuery, fileQuery];
+  const failedRead = reads.find((query) => query.isError);
+  // The API deliberately returns the same 404 for hidden and missing theses.
+  // A null detail is therefore terminal, not another pending viewer query.
+  const inaccessible = (thesisQuery.isSuccess && !thesis) || reads.some((query) => {
+    const status = getApiErrorStatus(query.error);
+    return status === 401 || status === 403 || status === 404;
+  });
+
+  if (inaccessible || failedRead) {
+    return (
+      <section className="flex min-h-full flex-col gap-4 bg-surface-container-low p-4 sm:p-6">
+        {onBack && (
+          <Button type="button" variant="ghost" onClick={onBack} className="flex w-fit items-center gap-2">
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back
+          </Button>
+        )}
+        <div role="alert" className="m-auto w-full max-w-xl">
+          <ErrorState
+            title={inaccessible ? "Thesis unavailable" : "Could not load thesis"}
+            message={inaccessible
+              ? "You are not allowed to view this research group's thesis submission"
+              : "The thesis couldn't be loaded. Check your connection and try again."}
+            onRetry={inaccessible ? undefined : () => void failedRead?.refetch()}
+          />
+        </div>
+      </section>
+    );
+  }
 
   return (
     <>
@@ -502,7 +543,9 @@ export function ThesisPDFViewerPage({
         annotations={annotations}
         unresolvedCount={unresolvedCount}
         resolvedCount={resolvedCount}
-        isLoading={versionsLoading || annotationsLoading || urlLoading}
+        isLoading={thesisQuery.isLoading || versionsQuery.isLoading || fileQuery.isLoading}
+        annotationsLoading={annotationsLoading}
+        annotationsUnavailable={!!annotationsError}
         isGenerating={isGenerating}
         isCreating={isCreating}
         isResolving={isResolving}
@@ -516,6 +559,7 @@ export function ThesisPDFViewerPage({
         onApproveAll={handleApproveAll}
         canDeleteAnnotation={canDeleteAnnotation}
         canDeleteVersion={canDeleteVersion}
+        deleteVersionBlockedReason={deleteVersionBlockedReason}
         deleteDialogOpen={deleteDialogOpen}
         isDeletingVersion={isDeletingVersion}
         onRequestDelete={handleRequestDelete}
@@ -523,7 +567,7 @@ export function ThesisPDFViewerPage({
         onCancelDelete={() => setDeleteDialogOpen(false)}
         onVersionChange={setSelectedVersionId}
         onAddAnnotation={handleAddAnnotation}
-        canAddNote={isAnnotator}
+        canAddNote={canAddNotes}
         noteLimitReached={isAnnotator && capActive}
         onAddNote={handleAddNote}
         onResolve={handleResolve}

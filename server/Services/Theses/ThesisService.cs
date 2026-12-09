@@ -91,16 +91,33 @@ namespace server.Services.Theses
 
         }
 
+        public async Task<ThesisCatalogPageDto> GetCatalogPageAsync(
+            ThesisCatalogFilter filter,
+            int page,
+            ThesisCaller caller,
+            CancellationToken cancellationToken = default)
+        {
+            const int pageSize = 20;
+            var records = await _thesisRepo.GetCatalogAsync(
+                filter, (page - 1) * pageSize, pageSize + 1, caller, cancellationToken);
+            var dtos = records.Take(pageSize).Select(MapThesisToResponse).ToList();
+            await _abstractService.ResolveAbstractsAsync(dtos);
+            await ResolveSubmitterRolesAsync(dtos);
+
+            return new ThesisCatalogPageDto { Items = dtos, HasMore = records.Count > pageSize };
+        }
+
         public async Task<IReadOnlyList<ThesisResponseDto>> SearchAsync(
             string query,
             bool semantic,
             ThesisCaller? caller,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            ThesisCatalogFilter? filter = null)
         {
             if (!semantic)
             {
                 var exactMatches = await _thesisRepo.SearchCatalogAsync(
-                    query, 10, caller, cancellationToken);
+                    query, 10, caller, cancellationToken, filter);
                 var exactDtos = exactMatches.Select(MapThesisToResponse).ToList();
                 await _abstractService.ResolveAbstractsAsync(exactDtos);
                 await ResolveSubmitterRolesAsync(exactDtos);
@@ -116,13 +133,13 @@ namespace server.Services.Theses
                 .Where(id => id.HasValue)
                 .Select(id => id!.Value)
                 .Distinct()
-                .Take(10)
                 .ToList();
             var matches = await _thesisRepo.GetThesesByIdsAsync(
-                thesisIds, caller, cancellationToken);
+                thesisIds, caller, cancellationToken, filter);
             var matchesById = matches.ToDictionary(thesis => thesis.Id);
             var orderedMatches = thesisIds
                 .Where(matchesById.ContainsKey)
+                .Take(10)
                 .Select(id => matchesById[id])
                 .Select(MapThesisToResponse)
                 .ToList();
@@ -168,7 +185,6 @@ namespace server.Services.Theses
 
             if (schedule is not null)
             {
-                dto.GroupId = schedule.GroupId;
                 dto.ScheduledAt = schedule.Date.ToDateTime(schedule.StartTime);
                 dto.ScheduledVenue = schedule.RoomVenue;
             }
@@ -186,9 +202,7 @@ namespace server.Services.Theses
             var result = await _thesisRepo.GetThesisByIdAsync(id);
             if (result == null) return null;
 
-            var dto = _mapper.Map<ThesisResponseDto>(result);
-            await _abstractService.ResolveAbstractsAsync(new[] { dto });
-            await ResolveSubmitterRolesAsync(new[] { dto });
+            var dto = await ToResponseWithAbstractsAsync(result);
             _logger.LogInformation("Thesis with Id: {id} successfully fetched", result.Id);
             return dto;
         }
@@ -268,7 +282,7 @@ namespace server.Services.Theses
 
         private async Task<ThesisResponseDto> ToResponseWithAbstractsAsync(ThesisEntity thesis)
         {
-            var dto = _mapper.Map<ThesisResponseDto>(thesis);
+            var dto = MapThesisToResponse(thesis);
             await _abstractService.ResolveAbstractsAsync(new[] { dto });
             await ResolveSubmitterRolesAsync(new[] { dto });
             return dto;
@@ -864,17 +878,18 @@ namespace server.Services.Theses
 
             if (versions.Count == 0) return false;
 
-            // Everything but the newest version gets pruned — and each pruned
-            // version takes its blob/annotations/abstract entry with it, so
-            // pruning can't leak storage.
-            var pruned = versions.Take(versions.Count - 1).ToList();
-            if (pruned.Count > 0)
-            {
-                var result = await _thesisVersionRepo.DeleteAllExceptLatestAsync(thesisId);
-                if (!result) return false;
+            // A scheduled defense depends on the initial version, so pruning
+            // must keep version 1 while the thesis is scheduled. Unscheduled
+            // submissions may drop it along with the other older versions.
+            var isScheduled = string.Equals(thesis.Status, "Scheduled", StringComparison.OrdinalIgnoreCase);
+            var pruned = versions
+                .Where(v => v.Id != versions[^1].Id && (!isScheduled || v.VersionNumber > 1))
+                .ToList();
 
-                foreach (var version in pruned)
-                    await CleanupVersionAsync(thesisId, version);
+            foreach (var version in pruned)
+            {
+                if (!await _thesisVersionRepo.DeleteAsync(version.Id)) return false;
+                await CleanupVersionAsync(thesisId, version);
             }
 
             return true;
@@ -897,6 +912,14 @@ namespace server.Services.Theses
             var versions = (await _thesisVersionRepo.GetVersionsByThesisId(thesisId))
                 .OrderBy(v => v.VersionNumber)
                 .ToList();
+
+            // A scheduled defense hangs off the initial submission; deleting it
+            // would leave the booking without a manuscript. Once the defense is
+            // no longer scheduled, the initial version may be removed normally.
+            var isScheduled = string.Equals(thesis.Status, "Scheduled", StringComparison.OrdinalIgnoreCase);
+            if (version.VersionNumber <= 1 && isScheduled)
+                throw new InvalidOperationException(
+                    "The initial version can't be deleted because the defense is scheduled.");
 
             // Latest-only rule: versions are pruned from the top (3→2→1) so
             // version history stays contiguous.

@@ -189,12 +189,16 @@ function AnnotationPopup({
   onConfirm,
   onCancel,
   isCreating,
+  autoFocus = true,
 }: {
   x: number;
   y: number;
   onConfirm: (comment: string) => void;
   onCancel: () => void;
   isCreating: boolean;
+  /** Touch devices opt out: focusing the textarea collapses the native
+   *  selection the reader may still be adjusting. */
+  autoFocus?: boolean;
 }) {
   const [comment, setComment] = useState("");
 
@@ -203,10 +207,11 @@ function AnnotationPopup({
       className="absolute z-50 w-64 rounded-xl border border-outline-variant bg-white p-3 shadow-lg"
       style={{ left: x, top: y }}
       onMouseDown={(e) => e.stopPropagation()}
+      onTouchStart={(e) => e.stopPropagation()}
     >
       <p className="mb-2 text-xs font-semibold text-on-surface">Add Comment</p>
       <textarea
-        autoFocus
+        autoFocus={autoFocus}
         value={comment}
         onChange={(e) => setComment(e.target.value)}
         placeholder="Write your review comment…"
@@ -331,6 +336,15 @@ ref,
   const pdfDocRef = useRef<PdfDocumentProxy | null>(null);
   const [sectionsOpen, setSectionsOpen] = useState(false);
   const sectionsRef = useRef<HTMLDivElement | null>(null);
+  // Touch selection needs a quiet moment before it is final (the browser
+  // establishes it on long-press, then the reader can drag the handles).
+  const selectionTimerRef = useRef<number | null>(null);
+  const lastTouchRef = useRef(0);
+  const pointerActiveRef = useRef(false);
+  // Tablets report touch points even when a trackpad/mouse is attached; this
+  // only drives copy and the popup's keyboard focus, never permissions.
+  const isTouchFirst =
+    typeof navigator !== "undefined" && navigator.maxTouchPoints > 0;
 
   const outlineGenerationRef = useRef(0);
 
@@ -596,37 +610,150 @@ useImperativeHandle(
     return () => container.removeEventListener("wheel", handleWheelNative);
   }, []);
 
-  const handleMouseUp = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
+  const clearSelection = useCallback(() => {
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed) selection.removeAllRanges();
+  }, []);
+
+  // Shared capture path for mouse, touch and native-selection updates. The
+  // page element is passed in because a touch selection may be extended by
+  // dragging the browser's handles — after the original event is long gone.
+  const captureSelection = useCallback(
+    (pageEl: HTMLElement, clearImmediately: boolean) => {
+      if (!canAnnotate) return;
+
+      const selection = window.getSelection();
+      if (!selection || selection.isCollapsed || !selection.toString().trim())
+        return;
+      if (!selection.anchorNode || !pageEl.contains(selection.anchorNode)) return;
+
+      const pageNumber = Number(pageEl.dataset.pageNumber ?? currentPage);
+      const rects = getRectsFromSelection(selection, pageEl, scale);
+      if (rects.length === 0) return;
+
+      const lastRect = rects[rects.length - 1];
+      const pageRect = pageEl.getBoundingClientRect();
+      const container = viewerScrollRef.current;
+      const containerRect = container?.getBoundingClientRect() ?? pageRect;
+      const scrollLeft = container?.scrollLeft ?? 0;
+      const scrollTop = container?.scrollTop ?? 0;
+
+      // Anchor the popup to the end of the highlight, clamped so a wide
+      // selection or a zoomed page can't push it off the viewer.
+      const POPUP_WIDTH = 256; // AnnotationPopup is w-64
+      const maxLeft = Math.max(8, containerRect.width - POPUP_WIDTH - 8);
+      const preferredLeft =
+        pageRect.left - containerRect.left + scrollLeft + lastRect.x * scale;
+
+      setPending({
+        text: selection.toString().trim(),
+        position: { pageNumber, rects },
+        popupX: Math.min(Math.max(8, preferredLeft), maxLeft),
+        popupY:
+          pageRect.top -
+          containerRect.top +
+          scrollTop +
+          (lastRect.y + lastRect.height) * scale +
+          8,
+      });
+
+      // Mouse selections are cleared so only the saved highlight remains.
+      // Touch selections keep their native handles so the reader can still
+      // fine-tune the range while the popup is open.
+      if (clearImmediately) selection.removeAllRanges();
+    },
+    [canAnnotate, currentPage, scale],
+  );
+
+  const scheduleSelectionCapture = useCallback(
+    (pageEl: HTMLElement) => {
+      if (selectionTimerRef.current !== null) {
+        window.clearTimeout(selectionTimerRef.current);
+      }
+      selectionTimerRef.current = window.setTimeout(() => {
+        selectionTimerRef.current = null;
+        captureSelection(pageEl, false);
+      }, 350);
+    },
+    [captureSelection],
+  );
+
+  const handleMouseUp = useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      // Touch produces a synthetic mouseup after touchend; ignore it so it
+      // doesn't clear the selection the reader is still adjusting.
+      if (Date.now() - lastTouchRef.current < 700) return;
+      captureSelection(event.currentTarget, true);
+    },
+    [captureSelection],
+  );
+
+  const handleTouchEnd = useCallback(
+    (event: React.TouchEvent<HTMLDivElement>) => {
+      lastTouchRef.current = Date.now();
+      if (!canAnnotate) return;
+      // Wait for the selection to settle; selectionchange re-arms the timer
+      // while the handles are being dragged.
+      scheduleSelectionCapture(event.currentTarget);
+    },
+    [canAnnotate, scheduleSelectionCapture],
+  );
+
+  // Long-press/selection-handle changes don't guarantee a usable touchend with
+  // the final range, so watch selectionchange too. Scoped to this viewer's
+  // page elements so selecting sidebar text never opens the popup.
+  useEffect(() => {
+    const markPointerDown = () => {
+      pointerActiveRef.current = true;
+    };
+    const clearPointerDown = () => {
+      pointerActiveRef.current = false;
+    };
+
+    document.addEventListener("pointerdown", markPointerDown, true);
+    document.addEventListener("pointerup", clearPointerDown, true);
+    document.addEventListener("pointercancel", clearPointerDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", markPointerDown, true);
+      document.removeEventListener("pointerup", clearPointerDown, true);
+      document.removeEventListener("pointercancel", clearPointerDown, true);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!canAnnotate) return;
 
-    const selection = window.getSelection();
-    if (!selection || selection.isCollapsed || !selection.toString().trim())
-      return;
+    const handleSelectionChange = () => {
+      // Mid-drag changes are handled by mouseup/touchend instead.
+      if (pointerActiveRef.current) return;
 
-    const pageEl = event.currentTarget;
-    if (!pageEl || !pageEl.contains(selection.anchorNode)) return;
+      const selection = window.getSelection();
+      if (!selection || selection.isCollapsed || !selection.toString().trim())
+        return;
 
-    const pageNumber = Number(pageEl.dataset.pageNumber ?? currentPage);
-    const rects = getRectsFromSelection(selection, pageEl, scale);
-    if (rects.length === 0) return;
+      const anchor = selection.anchorNode;
+      const anchorEl =
+        anchor instanceof Element ? anchor : (anchor?.parentElement ?? null);
+      const pageEl = anchorEl?.closest<HTMLElement>("[data-page-number]") ?? null;
+      if (!pageEl || !viewerScrollRef.current?.contains(pageEl)) return;
 
-    const lastRect = rects[rects.length - 1];
-    const pageRect = pageEl.getBoundingClientRect();
-    const containerRect = pageEl.parentElement?.getBoundingClientRect() ?? pageRect;
+      // Debounced: dragging the native handles fires repeatedly.
+      scheduleSelectionCapture(pageEl);
+    };
 
-    setPending({
-      text: selection.toString().trim(),
-      position: { pageNumber, rects },
-      popupX: pageRect.left - containerRect.left,
-      popupY:
-        pageRect.top -
-        containerRect.top +
-        (lastRect.y + lastRect.height) * scale +
-        8,
-    });
+    document.addEventListener("selectionchange", handleSelectionChange);
+    return () =>
+      document.removeEventListener("selectionchange", handleSelectionChange);
+  }, [canAnnotate, scheduleSelectionCapture]);
 
-    selection.removeAllRanges();
-  }, [canAnnotate, currentPage, scale]);
+  useEffect(
+    () => () => {
+      if (selectionTimerRef.current !== null) {
+        window.clearTimeout(selectionTimerRef.current);
+      }
+    },
+    [],
+  );
 
   const handleConfirmAnnotation = useCallback(
     (comment: string) => {
@@ -638,13 +765,19 @@ useImperativeHandle(
         pageNumber: pending.position.pageNumber,
       });
       setPending(null);
+      clearSelection();
     },
-    [pending, onAddAnnotation],
+    [pending, onAddAnnotation, clearSelection],
   );
 
   const handleCancel = useCallback(() => {
+    if (selectionTimerRef.current !== null) {
+      window.clearTimeout(selectionTimerRef.current);
+      selectionTimerRef.current = null;
+    }
     setPending(null);
-  }, []);
+    clearSelection();
+  }, [clearSelection]);
 
   // Page 1's measured size — seeds every placeholder until refined.
   const seedSize = pageSizes[0];
@@ -737,7 +870,9 @@ useImperativeHandle(
           {canAnnotate && (
             <span className="flex items-center gap-1.5 text-xs text-outline">
               <MessageSquarePlus className="h-3.5 w-3.5" />
-              Select text to annotate
+              {isTouchFirst
+                ? "Press and hold text to annotate"
+                : "Select text to annotate"}
             </span>
           )}
 
@@ -775,6 +910,7 @@ useImperativeHandle(
             onConfirm={handleConfirmAnnotation}
             onCancel={handleCancel}
             isCreating={isCreating}
+            autoFocus={!isTouchFirst}
           />
         )}
 
@@ -817,11 +953,12 @@ useImperativeHandle(
                     key={pageNumber}
                     data-page-number={pageNumber}
                     onMouseUp={handleMouseUp}
+                    onTouchEnd={handleTouchEnd}
                     style={{
                       width: contentWidth + PAGE_FRAME_PX,
                       height: contentHeight + PAGE_FRAME_PX,
                     }}
-                    className="relative mb-6 last:mb-0 overflow-hidden rounded-md border border-slate-200 bg-white p-3 shadow-sm"
+                    className="relative mb-6 last:mb-0 overflow-hidden rounded-md border border-slate-200 bg-white p-3 shadow-sm [&_.textLayer]:select-text"
                   >
                     {inWindow ? (
                       <>

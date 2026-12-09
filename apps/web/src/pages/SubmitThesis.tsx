@@ -1,70 +1,24 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CheckCircle, Circle, FileText, Lock } from "lucide-react";
+import { ArrowRight, Check, FileText, FileUp, Lock } from "lucide-react";
 import {
   Button,
-  Card,
-  EmptyState,
-  PageHeader,
+  ErrorState,
   Spinner,
   StatusBadge,
-  type ThesisLifecycleStatus,
+  ThesisReviewTimeline,
+  toThesisLifecycleStatus,
 } from "@monteai/ui";
 import { useMyThesis, useUserProfile } from "@monteai/hooks";
-import type { AuthUser, ThesisResponseDto } from "@monteai/types";
+import type { AuthUser } from "@monteai/types";
 import { formatPhtDate } from "@monteai/utils";
 import { profileService } from "../lib/authService";
 import { thesisService } from "../lib/thesisService";
 import { ThesisSubmissionModal } from "../components/ThesisSubmissionModal";
 
-/** Maps raw API status strings ("Pending", "For Revision", "Published", ...) onto StatusBadge states. */
-function toLifecycleStatus(status?: string): ThesisLifecycleStatus {
-  switch (status?.trim().toLowerCase()) {
-    case "under review":
-    case "underreview":
-      return "UnderReview";
-    case "approved":
-      return "Approved";
-    case "scheduled":
-      return "Scheduled";
-    case "revision":
-      return "Revision";
-    case "rejected":
-      return "Rejected";
-    case "indexed":
-    case "published":
-      return "Indexed";
-    default:
-      return "Pending";
-  }
-}
-
 function formatDate(iso?: string): string {
   if (!iso) return "";
   return formatPhtDate(iso);
-}
-
-interface Milestone {
-  label: string;
-  date?: string;
-}
-
-/** Mirrors the viewer's ThesisStatusTime timeline; rejected submissions end at Rejected. */
-function buildMilestones(thesis: ThesisResponseDto, rejected: boolean): Milestone[] {
-  if (rejected) {
-    return [
-      { label: "Submitted", date: thesis.submittedAt },
-      { label: "Under Review", date: thesis.reviewedAt },
-      { label: "Rejected", date: thesis.rejectedAt },
-    ];
-  }
-  return [
-    { label: "Submitted", date: thesis.submittedAt },
-    { label: "Under Review", date: thesis.reviewedAt },
-    { label: "Approved", date: thesis.approvedAt },
-    { label: "Scheduled", date: thesis.scheduledAt },
-    { label: "Published", date: thesis.indexedAt },
-  ];
 }
 
 export default function SubmitThesis() {
@@ -89,13 +43,14 @@ export default function SubmitThesis() {
     thesis: myThesis,
     isLoading: thesisLoading,
     error: thesisError,
+    refetch: refetchThesis,
   } = useMyThesis(thesisService, canSubmit);
 
   const [modalMode, setModalMode] = useState<"initial" | "revision" | null>(null);
 
   if (profileLoading || (canSubmit && thesisLoading)) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-surface-container-low/60">
+      <div role="status" className="flex min-h-[55vh] flex-col items-center justify-center gap-3 bg-surface-container-low/60">
         <Spinner size="xl" />
         <p className="text-sm text-on-surface-variant">
           Loading your submission...
@@ -106,133 +61,117 @@ export default function SubmitThesis() {
 
   if (profileError || !profile) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-surface-container-low/60 px-4">
-        <Card className="max-w-md p-6 text-center">
-          <p className="text-sm text-on-surface-variant">
-            We couldn't load your profile. Please try again later.
-          </p>
-        </Card>
+      <div className="grid min-h-[55vh] place-items-center bg-surface-container-low/60 p-4">
+        <ErrorState title="Profile unavailable" message="We couldn't load your profile. Please try again later." />
       </div>
     );
   }
 
   // Profiles that can't submit never call /thesis/my, so they see the empty state.
   const thesis = canSubmit ? myThesis : null;
-  const lifecycle = toLifecycleStatus(thesis?.status);
-  const rejected = lifecycle === "Rejected";
-  const milestones = thesis ? buildMilestones(thesis, rejected) : [];
+  const lifecycle = toThesisLifecycleStatus(thesis?.status);
+  const canRevise = thesis && (isLeader || isFaculty);
 
   return (
-    <div className="min-h-screen bg-surface-container-low/60 px-4 py-6 sm:px-6 lg:px-8">
-      <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
-        <PageHeader
-          eyebrow="Thesis Submission"
-          title="My Submission"
-          actions={
-            thesis && (isLeader || isFaculty) ? (
-              <Button variant="primary" onClick={() => setModalMode("revision")}>
-                Submit Revision
-              </Button>
-            ) : undefined
-          }
-        />
+    <div className="min-h-full bg-surface-container-low/70 px-4 py-5 sm:px-6 sm:py-8 xl:px-8">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 sm:gap-6">
+        <header className="relative isolate overflow-hidden rounded-3xl bg-primary p-6 text-on-primary sm:p-8 motion-safe:animate-[thesis-submission-enter_320ms_ease-out_both]">
+          <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 -z-10 size-80 rounded-full bg-on-primary/10 blur-3xl" />
+          <div className="flex flex-wrap items-end justify-between gap-5">
+            <div className="min-w-0">
+              <p className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-on-primary/85">
+                <FileText className="h-4 w-4" aria-hidden="true" /> Thesis submission
+              </p>
+              <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">My submission</h1>
+              <p className="mt-2 max-w-xl text-sm leading-relaxed text-on-primary/85 sm:text-base">
+                {isStudent ? "Submit your research group's manuscript and track its progress from review to publication."
+                  : "Submit your manuscript and track its progress from review to publication."}
+              </p>
+            </div>
+            {canRevise && (
+              <button type="button" onClick={() => setModalMode("revision")} className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-on-primary px-4 py-2 text-sm font-semibold text-primary transition-colors hover:bg-on-primary/90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-on-primary">
+                <FileUp className="h-4 w-4" aria-hidden="true" /> Submit revision
+              </button>
+            )}
+          </div>
+        </header>
 
         {thesisError ? (
-          <Card className="p-6 text-center text-sm text-on-surface-variant">
-            We couldn't load your submission. Please try again later.
-          </Card>
+          <ErrorState title="Submission unavailable" message="We couldn't load your submission." onRetry={() => void refetchThesis()} />
         ) : !thesis ? (
-          <EmptyState
-            icon={<FileText className="h-10 w-10" />}
-            title="No submitted thesis yet"
-            description={
-              isStudent
-                ? "Your research group hasn't submitted a manuscript. Once submitted, you can track its application status on this page."
-                : isFaculty
-                  ? "You haven't submitted a manuscript yet. Once submitted, you can track its application status on this page."
-                  : "Thesis submissions are tracked here for student research groups."
-            }
-            action={
-              canSubmit ? (
-                <Button variant="primary" onClick={() => setModalMode("initial")}>
-                  Submit Thesis
+          <section className="grid gap-6 rounded-3xl bg-surface p-5 shadow-sm sm:p-7 xl:grid-cols-[minmax(0,1fr)_18rem] motion-safe:animate-[thesis-submission-enter_380ms_ease-out_both]">
+            <div className="min-w-0 self-center">
+              <span className="mb-4 grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary">
+                <FileUp className="h-6 w-6" aria-hidden="true" />
+              </span>
+              <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">No manuscript submitted yet</h2>
+              <p className="mt-2 max-w-lg text-sm leading-relaxed text-on-surface-variant">
+                {isStudent ? "Your group has not submitted a thesis. Start by adding the title and PDF manuscript — the abstract can be added later."
+                  : "Start by adding your thesis title and PDF manuscript — the abstract can be added later."}
+              </p>
+              {canSubmit && (
+                <Button type="button" className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl" onClick={() => setModalMode("initial")}>
+                  Submit thesis <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Button>
-              ) : undefined
-            }
-          />
+              )}
+            </div>
+            <aside className="rounded-2xl bg-surface-container-low p-4 sm:p-5">
+              <h3 className="text-sm font-semibold">Before you submit</h3>
+              <ul className="mt-3 space-y-3 text-sm text-on-surface-variant">
+                {[
+                  "Prepare a single PDF, up to 25 MB.",
+                  "Have your title ready, and enter N/A if the abstract isn't final yet.",
+                  isStudent ? "Confirm your research group details." : "Check your author and institute details.",
+                ].map((item) => (
+                  <li key={item} className="flex items-start gap-2">
+                    <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" /> {item}
+                  </li>
+                ))}
+              </ul>
+            </aside>
+          </section>
         ) : (
-          <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-            <Card className="min-w-0 flex-1 space-y-5 p-6">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-                    Submitted manuscript
-                  </p>
-                  <h3 className="mt-1 text-xl font-semibold text-on-surface">
-                    {thesis.title || "Untitled"}
-                  </h3>
-                </div>
+          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_19rem]">
+            <article className="min-w-0 space-y-5 rounded-3xl bg-surface p-5 shadow-sm sm:p-7 motion-safe:animate-[thesis-submission-enter_360ms_ease-out_both]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-bold uppercase tracking-widest text-primary">Submitted manuscript</p>
                 <StatusBadge status={lifecycle} className="shrink-0" />
               </div>
+              <h2 className="text-xl font-semibold tracking-tight text-on-surface wrap-break-word sm:text-2xl">{thesis.title || "Untitled"}</h2>
 
-              <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+              <dl className="grid gap-x-5 gap-y-3 rounded-2xl bg-surface-container-low p-4 text-sm sm:grid-cols-2">
                 <div>
-                  <dt className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-                    Research group
-                  </dt>
-                  <dd className="mt-0.5 font-medium text-on-surface">
-                    {groupName || "—"}
-                  </dd>
+                  <dt className="text-xs text-on-surface-variant">{isStudent ? "Research group" : "Submission type"}</dt>
+                  <dd className="mt-1 font-medium text-on-surface wrap-break-word">{isStudent ? groupName || "—" : "Individual"}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-                    Institute
-                  </dt>
-                  <dd className="mt-0.5 font-medium text-on-surface">
-                    {thesis.institute || "—"}
-                  </dd>
-                </div>
-                <div className="sm:col-span-2">
-                  <dt className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-                    Authors
-                  </dt>
-                  <dd className="mt-0.5 font-medium text-on-surface">
-                    {thesis.authors?.length ? thesis.authors.join(", ") : "—"}
-                  </dd>
+                  <dt className="text-xs text-on-surface-variant">Institute</dt>
+                  <dd className="mt-1 font-medium text-on-surface wrap-break-word">{thesis.institute || (isFaculty ? profile.institute : undefined) || "—"}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-                    Submitted
-                  </dt>
-                  <dd className="mt-0.5 font-medium text-on-surface">
-                    {formatDate(thesis.submittedAt) || "—"}
-                  </dd>
+                  <dt className="text-xs text-on-surface-variant">Authors</dt>
+                  <dd className="mt-1 font-medium text-on-surface wrap-break-word">{thesis.authors?.length ? thesis.authors.join(", ") : "—"}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-                    Status
-                  </dt>
-                  <dd className="mt-0.5 font-medium text-on-surface">
-                    {lifecycle}
-                  </dd>
+                  <dt className="text-xs text-on-surface-variant">Submitted</dt>
+                  <dd className="mt-1 font-medium text-on-surface">{formatDate(thesis.submittedAt) || "—"}</dd>
                 </div>
               </dl>
 
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-                  Abstract
-                </p>
-                <p className="mt-1.5 line-clamp-4 text-sm leading-relaxed text-on-surface-variant">
+                <h3 className="text-sm font-semibold text-on-surface">Abstract</h3>
+                <p className="mt-2 line-clamp-4 text-sm leading-relaxed text-on-surface-variant wrap-break-word">
                   {thesis.abstract || "No abstract provided."}
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 border-t border-outline-variant/60 pt-4">
+              <div className="flex flex-wrap items-center gap-3">
                 <Button
-                  variant="secondary"
+                  type="button"
+                  className="inline-flex min-h-11 items-center gap-2 rounded-xl"
                   onClick={() => navigate(`/thesis/view/${thesis.id}`)}
                 >
-                  Open thesis
+                  Open thesis <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Button>
                 {!isLeader && !isFaculty && (
                   <p className="flex items-center gap-1.5 text-xs text-on-surface-variant">
@@ -241,42 +180,13 @@ export default function SubmitThesis() {
                   </p>
                 )}
               </div>
-            </Card>
+            </article>
 
-            <Card className="w-full shrink-0 space-y-4 p-6 lg:w-80">
-              <p className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-                Application status
-              </p>
-              <ul className="space-y-3">
-                {milestones.map((milestone) => {
-                  const done = !!milestone.date;
-                  const iconClass = !done
-                    ? "text-outline"
-                    : milestone.label === "Rejected"
-                      ? "text-error"
-                      : "text-primary";
-                  return (
-                    <li key={milestone.label} className="flex items-start gap-3">
-                      {done ? (
-                        <CheckCircle className={`mt-0.5 h-4 w-4 shrink-0 ${iconClass}`} />
-                      ) : (
-                        <Circle className={`mt-0.5 h-4 w-4 shrink-0 ${iconClass}`} />
-                      )}
-                      <span
-                        className={`flex-1 text-sm font-medium ${
-                          done ? "text-on-surface" : "text-on-surface-variant"
-                        }`}
-                      >
-                        {milestone.label}
-                      </span>
-                      <span className="text-xs text-on-surface-variant">
-                        {formatDate(milestone.date)}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </Card>
+            <aside className="rounded-3xl bg-surface p-5 shadow-sm sm:p-6 motion-safe:animate-[thesis-submission-enter_420ms_ease-out_both]">
+              <h2 className="text-base font-semibold text-on-surface">Review timeline</h2>
+              <p className="mt-1 text-xs text-on-surface-variant">Milestones update as your manuscript progresses.</p>
+              <ThesisReviewTimeline thesis={thesis} className="mt-5" />
+            </aside>
           </div>
         )}
       </div>

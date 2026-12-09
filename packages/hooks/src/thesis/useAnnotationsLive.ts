@@ -19,6 +19,7 @@ export function useAnnotationsLive(
     thesisVersionId: string
 ) {
     const subKey = `${thesisId}/${thesisVersionId}`;
+    const enabled = !!service && !!thesisId && !!thesisVersionId;
 
     const [snapshot, setSnapshot] = useState<{
         key: string | null;
@@ -39,7 +40,7 @@ export function useAnnotationsLive(
         );
     }, [service, thesisId, thesisVersionId, subKey]);
 
-    const ready = snapshot.key === subKey;
+    const ready = enabled && snapshot.key === subKey;
     const annotations = ready ? snapshot.annotations : [];
     const unresolvedCount = annotations.filter((a) => !a.isResolved).length;
     const resolvedCount = annotations.length - unresolvedCount;
@@ -48,8 +49,8 @@ export function useAnnotationsLive(
         annotations,
         unresolvedCount,
         resolvedCount,
-        isLoading: !ready,
-        error: snapshot.error,
+        isLoading: enabled && !ready,
+        error: ready ? snapshot.error : undefined,
     };
 }
 

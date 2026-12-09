@@ -17,7 +17,7 @@ import { VersionSelector } from "./VersionSelector";
 import { PDFHighlightViewer, type PDFHighlightViewerHandle, type PdfOutlineItem } from "./PDFHighlightViewer";
 import { Button } from "../Button";
 import { PageLayout } from "../common";
-import { ThesisPDFViewerSkeleton } from "./skeletons";
+import { AnnotationSidebarSkeleton, ThesisPDFViewerSkeleton } from "./skeletons";
 import type { ViewerRole } from "../../pages/ThesisPDFViewer";
 import { ThesisStatusTimeline } from "../Thesis/ThesisStatusTime";
 import { ScheduleDefenseModal } from "../Schedule";
@@ -32,6 +32,8 @@ interface ThesisPDFViewerLayoutProps {
   unresolvedCount: number;
   resolvedCount: number;
   isLoading: boolean;
+  annotationsLoading?: boolean;
+  annotationsUnavailable?: boolean;
   isGenerating: boolean;
   isCreating: boolean;
   isResolving: boolean;
@@ -54,6 +56,9 @@ interface ThesisPDFViewerLayoutProps {
   canDeleteAnnotation?: (annotation: AnnotationResponseDto) => boolean;
   /** Show the delete-version button (leader/admin, latest version only). */
   canDeleteVersion?: boolean;
+  /** Set when the owner could delete versions but the active one is the
+   *  protected initial version — renders the button disabled with the reason. */
+  deleteVersionBlockedReason?: string;
   deleteDialogOpen?: boolean;
   isDeletingVersion?: boolean;
   onRequestDelete?: () => void;
@@ -95,6 +100,8 @@ export function ThesisPDFViewerLayout({
   unresolvedCount,
   resolvedCount,
   isLoading,
+  annotationsLoading = false,
+  annotationsUnavailable = false,
   isGenerating,
   isCreating,
   isResolving,
@@ -108,6 +115,7 @@ export function ThesisPDFViewerLayout({
   onApproveAll,
   canDeleteAnnotation,
   canDeleteVersion = false,
+  deleteVersionBlockedReason,
   deleteDialogOpen = false,
   isDeletingVersion = false,
   onRequestDelete,
@@ -149,6 +157,34 @@ export function ThesisPDFViewerLayout({
   setCurrentPage(page);
   pdfViewerRef.current?.scrollToPage(page);
 }, []);
+
+  const reviewSidebar = annotationsLoading ? (
+    <AnnotationSidebarSkeleton />
+  ) : annotationsUnavailable ? (
+    <p role="status" className="p-4 text-sm text-on-surface-variant">Review notes are unavailable right now.</p>
+  ) : (
+    <AnnotationSidebar
+      annotations={annotations}
+      editableAnnotation={editableAnnotation}
+      isUpdating={isUpdatingAnnotation}
+      onEdit={onUpdateAnnotation}
+      unresolvedCount={unresolvedCount}
+      resolvedCount={resolvedCount}
+      isResolving={isResolving}
+      canApprove={canApprove}
+      isApproving={isApproving}
+      canDeleteAnnotation={canDeleteAnnotation}
+      onApprove={onApprove}
+      onApproveAll={onApproveAll}
+      onResolve={onResolve}
+      onDelete={onDelete}
+      onJumpToPage={handleJumpToPage}
+      canAddNote={canAddNote}
+      noteLimitReached={noteLimitReached}
+      isCreating={isCreating}
+      onAddNote={onAddNote}
+    />
+  );
 
   return (
     <PageLayout className="relative">
@@ -227,12 +263,14 @@ export function ThesisPDFViewerLayout({
           )}
 
           {/* ── Delete latest version (group leader / admin only) ── */}
-          {canShowThesisWorkflow && canDeleteVersion && (
+          {canShowThesisWorkflow && (canDeleteVersion || deleteVersionBlockedReason) && (
             <Button
               type="button"
               variant="danger"
               onClick={onRequestDelete}
-              disabled={isDeletingVersion}
+              disabled={!canDeleteVersion || isDeletingVersion}
+              title={deleteVersionBlockedReason}
+              aria-label={deleteVersionBlockedReason ? `Delete Version — ${deleteVersionBlockedReason}` : undefined}
               className="flex shrink-0 items-center gap-1.5 text-sm"
             >
               <Trash2 className="h-4 w-4" />
@@ -320,27 +358,7 @@ export function ThesisPDFViewerLayout({
 
           {canShowThesisWorkflow && (
             <aside className="hidden w-80 shrink-0 overflow-y-auto border-l border-outline-variant bg-white lg:block">
-              <AnnotationSidebar
-                annotations={annotations}
-                editableAnnotation={editableAnnotation}
-                isUpdating={isUpdatingAnnotation}
-                onEdit={onUpdateAnnotation}
-                unresolvedCount={unresolvedCount}
-                resolvedCount={resolvedCount}
-                isResolving={isResolving}
-                canApprove={canApprove}
-                isApproving={isApproving}
-                canDeleteAnnotation={canDeleteAnnotation}
-                onApprove={onApprove}
-                onApproveAll={onApproveAll}
-                onResolve={onResolve}
-                onDelete={onDelete}
-                onJumpToPage={handleJumpToPage}
-                canAddNote={canAddNote}
-                noteLimitReached={noteLimitReached}
-                isCreating={isCreating}
-                onAddNote={onAddNote}
-              />
+              {reviewSidebar}
             </aside>
           )}
         </div>
@@ -392,27 +410,7 @@ export function ThesisPDFViewerLayout({
               </button>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto">
-              <AnnotationSidebar
-                annotations={annotations}
-                editableAnnotation={editableAnnotation}
-                isUpdating={isUpdatingAnnotation}
-                onEdit={onUpdateAnnotation}
-                unresolvedCount={unresolvedCount}
-                resolvedCount={resolvedCount}
-                isResolving={isResolving}
-                canApprove={canApprove}
-                isApproving={isApproving}
-                canDeleteAnnotation={canDeleteAnnotation}
-                onApprove={onApprove}
-                onApproveAll={onApproveAll}
-                onResolve={onResolve}
-                onDelete={onDelete}
-                onJumpToPage={handleJumpToPage}
-                canAddNote={canAddNote}
-                noteLimitReached={noteLimitReached}
-                isCreating={isCreating}
-                onAddNote={onAddNote}
-              />
+              {reviewSidebar}
             </div>
           </aside>
         </div>

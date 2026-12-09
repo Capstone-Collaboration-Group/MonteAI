@@ -1,10 +1,10 @@
 // packages/ui/src/pages/ThesisCatalogPage.tsx
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useTheses } from "@monteai/hooks";
+import { useEffect, useMemo, useState } from "react";
+import { useThesisCatalog, useThesisCatalogSearch, useThesisCounts } from "@monteai/hooks";
 import type { ThesisService } from "@monteai/api";
 import { THESIS_PROGRAMS, toThesisSummary } from "@monteai/types";
 import type { ThesisActionType, ThesisProgram } from "@monteai/types";
-import { ThesisCatalog, ThesisCatalogSkeleton } from "../components/Thesis";
+import { ThesisCatalog } from "../components/Thesis";
 import type { CatalogNotice } from "../components/Thesis";
 import {
   initialCatalogFilters,
@@ -13,7 +13,6 @@ import {
   type StoredCatalogFilters,
   type ThesisCatalogPreset,
 } from "../components/Thesis/catalogFilters";
-import { ErrorState } from "../components/common";
 
 // ── Filter persistence (sessionStorage) ─────────────────────────────────────
 // The catalog's two dropdowns + search box are owned HERE (not inside
@@ -110,58 +109,50 @@ export function ThesisCatalogPage({
     writeStoredFilters({ program, status: statusFilter, search, navigationKey });
   }, [program, statusFilter, search, navigationKey]);
 
-  const { theses: rawTheses, isLoading, isError, refetch } = useTheses(thesisService, program);
+  const searchTerm = search.trim();
+  const [debouncedSearch, setDebouncedSearch] = useState(searchTerm);
+  const isSearching = searchTerm.length > 0;
+  const searchReady = searchTerm === debouncedSearch;
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(searchTerm), 400);
+    return () => window.clearTimeout(timer);
+  }, [searchTerm]);
 
-  const theses = useMemo(() => rawTheses.map(toThesisSummary), [rawTheses]);
-  const featuredThesis = theses.find((thesis) => statusFilter === "None" || thesis.status === statusFilter);
+  const filter = {
+    program: program ?? undefined,
+    status: statusFilter === "None" ? undefined : statusFilter,
+  };
+  const catalog = useThesisCatalog(thesisService, filter, !isSearching);
+  const searchResults = useThesisCatalogSearch(thesisService, debouncedSearch, filter, isSearching && searchReady);
+  const { counts, isError: countsError } = useThesisCounts(thesisService);
 
-  const counts = useMemo(() => {
-    const active = theses.filter((t) => t.status === "pending" || t.status === "revision").length;
-    // "indexed" counts as archived: admin uploads land Indexed immediately
-    // (no review step), so leaving it out would hide them from both buckets.
-    // "scheduled" joins them — it's a post-approval state, grouped the same
-    // way the Dashboard groups approved + scheduled.
-    const archived = theses.filter(
-      (t) =>
-        t.status === "approved" ||
-        t.status === "scheduled" ||
-        t.status === "rejected" ||
-        t.status === "indexed",
-    ).length;
-    return { active, archived };
-  }, [theses]);
-
-  const searchTheses = useCallback(
-    (query: string, mode: "exact" | "semantic") => thesisService.searchTheses(query, mode),
-    [thesisService],
-  );
-
-  // Skeleton only for the FIRST load (no rows yet, no placeholder to show).
-  // useTheses keeps the previous institute's rows during a switch, so the
-  // catalog — and its filter/search UI — stays mounted and keeps its values.
-  if (isLoading && rawTheses.length === 0) {
-    return <ThesisCatalogSkeleton />;
-  }
-
-  if (isError) {
-    return (
-      <div className="h-full overflow-y-auto bg-surface-container-low p-8">
-        <ErrorState
-          title="Thesis catalog unavailable"
-          message="We couldn't load the thesis catalog. Check your connection and try again."
-          onRetry={() => void refetch()}
-        />
-      </div>
-    );
-  }
+  const theses = useMemo(() => {
+    if (isSearching) return searchReady ? (searchResults.data?.theses ?? []).map(toThesisSummary) : [];
+    return catalog.data?.pages.flatMap((page) => page.items.map(toThesisSummary)) ?? [];
+  }, [catalog.data, searchResults.data, isSearching, searchReady]);
+  const isLoading = isSearching ? !searchReady || searchResults.isLoading : catalog.isLoading;
+  const loadError = isSearching
+    ? searchReady && searchResults.isError && !searchResults.data
+      ? "Search couldn't be completed. Try again in a moment."
+      : undefined
+    : catalog.isError && !catalog.data
+      ? "We couldn't load the thesis catalog. Check your connection and try again."
+      : undefined;
 
   return (
     <ThesisCatalog
-      featuredThesis={featuredThesis ?? null}
+      featuredThesis={isSearching ? null : (theses[0] ?? null)}
       theses={theses}
-      thesisData={rawTheses}
       counts={counts}
+      countsError={countsError}
       isLoading={isLoading}
+      loadError={loadError}
+      onRetry={() => void (isSearching ? searchResults.refetch() : catalog.refetch())}
+      onLoadMore={!isSearching && catalog.hasNextPage ? () => void catalog.fetchNextPage() : undefined}
+      loadingMore={catalog.isFetchingNextPage}
+      loadMoreError={catalog.isFetchNextPageError}
+      usedSemantic={searchReady && searchResults.data?.usedSemantic}
+      searchWarning={searchReady ? searchResults.data?.warning : undefined}
       onViewDetails={onViewDetails}
       onSelectThesis={onSelectThesis}
       onThesisAction={allowedActions.length ? onThesisAction : undefined}
@@ -170,9 +161,6 @@ export function ThesisCatalogPage({
       onUploadThesis={onUploadThesis}
       notice={notice}
       onDismissNotice={onDismissNotice}
-      // Stable identity: a fresh arrow every render made the search effect
-      // in ThesisCatalog re-run (duplicate requests) on each page render.
-      searchTheses={searchTheses}
       program={program}
       onProgramChange={setProgram}
       statusFilter={statusFilter}
@@ -180,7 +168,6 @@ export function ThesisCatalogPage({
       search={search}
       onSearchChange={setSearch}
       showSubmitter={showSubmitter}
-      // onFilterClick={onFilterClick}
     />
   );
 }
