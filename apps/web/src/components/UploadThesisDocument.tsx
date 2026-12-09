@@ -1,11 +1,13 @@
 import { useRef, useState } from "react";
-import { Button, Card } from "@monteai/ui";
-import { FileText, UploadCloud } from "lucide-react";
+import { Button } from "@monteai/ui";
+import { ArrowRight, FileText, UploadCloud } from "lucide-react";
 
 interface UploadThesisDocumentProps {
-  initialFile?: File | null;
-  onCancel: () => void;
-  onNext: (file: File) => void;
+  file: File | null;
+  onFileChange: (file: File | null) => void;
+  backLabel: string;
+  onBack: () => void;
+  onNext: () => void;
 }
 
 const MAX_FILE_SIZE_MB = 25;
@@ -14,22 +16,27 @@ function formatFileSize(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function UploadThesisDocument({ initialFile = null, onCancel, onNext }: UploadThesisDocumentProps) {
-  const [file, setFile] = useState<File | null>(initialFile);
+export function UploadThesisDocument({ file, onFileChange, backLabel, onBack, onNext }: UploadThesisDocumentProps) {
   const [isDragging, setIsDragging] = useState(false);
+  const [fileError, setFileError] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
   const handleFile = (selected: File | null) => {
     if (!selected) return;
-    if (selected.type !== "application/pdf") {
-      alert("Please upload a PDF file.");
+    if (selected.type !== "application/pdf" || !selected.name.toLowerCase().endsWith(".pdf")) {
+      setFileError("Choose a PDF file.");
+      return;
+    }
+    if (selected.size === 0) {
+      setFileError("This PDF is empty. Choose a different file.");
       return;
     }
     if (selected.size > MAX_FILE_SIZE_MB * 1024 * 1024) {
-      alert(`File must be under ${MAX_FILE_SIZE_MB}MB.`);
+      setFileError(`The PDF must be ${MAX_FILE_SIZE_MB} MB or smaller.`);
       return;
     }
-    setFile(selected);
+    setFileError("");
+    onFileChange(selected);
   };
 
   const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
@@ -38,17 +45,8 @@ export function UploadThesisDocument({ initialFile = null, onCancel, onNext }: U
     handleFile(event.dataTransfer.files?.[0] ?? null);
   };
 
-  const handleNext = () => {
-    if (file) onNext(file);
-  };
-
   return (
-    <Card className="max-w-2xl mx-auto p-6">
-      <h2 className="text-lg font-semibold text-primary">Upload Thesis Document</h2>
-      <p className="text-sm text-on-surface-variant mt-1">
-        Please provide the final version of your thesis in a digital format for archival and review.
-      </p>
-
+    <div className="space-y-4">
       <div
         onDragOver={(event) => {
           event.preventDefault();
@@ -56,76 +54,63 @@ export function UploadThesisDocument({ initialFile = null, onCancel, onNext }: U
         }}
         onDragLeave={() => setIsDragging(false)}
         onDrop={handleDrop}
-        onClick={() => inputRef.current?.click()}
-        className={`mt-5 flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed px-6 py-10 text-center cursor-pointer transition-colors ${
+        className={`rounded-2xl border-2 border-dashed transition-colors ${
           isDragging
-            ? "border-primary bg-primary/5"
-            : "border-outline-variant bg-surface-container-low"
+            ? "border-primary bg-primary/10"
+            : "border-outline-variant/80 bg-surface-container-low hover:border-primary/60"
         }`}
       >
         <input
           ref={inputRef}
           type="file"
-          accept="application/pdf"
+          accept=".pdf,application/pdf"
           className="hidden"
-          onChange={(event) => handleFile(event.target.files?.[0] ?? null)}
+          onChange={(event) => {
+            handleFile(event.currentTarget.files?.[0] ?? null);
+            event.currentTarget.value = "";
+          }}
         />
-        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
-          <UploadCloud className="h-6 w-6" />
-        </div>
-        <p className="text-sm font-semibold text-primary leading-tight">
-          Drag &amp; Drop your thesis document
-          <br />
-          OR tap to browse files
-        </p>
-        <div className="flex gap-2">
-          <span className="rounded-full border border-outline-variant px-3 py-1 text-[11px] font-semibold text-on-surface-variant">
-            PDF
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          className="group flex w-full cursor-pointer flex-col items-center gap-2 rounded-2xl px-4 py-7 text-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:py-9"
+        >
+          <span className="mb-1 grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary motion-safe:transition-transform motion-safe:group-hover:-translate-y-0.5">
+            <UploadCloud className="h-6 w-6" aria-hidden="true" />
           </span>
-          <span className="rounded-full border border-outline-variant px-3 py-1 text-[11px] font-semibold text-on-surface-variant">
-            MAX {MAX_FILE_SIZE_MB}MB
-          </span>
-        </div>
+          <span className="text-sm font-semibold text-primary">{file ? "Choose a different PDF" : "Choose a PDF"}</span>
+          <span className="text-xs text-on-surface-variant">Or drop your manuscript here · Up to {MAX_FILE_SIZE_MB} MB</span>
+        </button>
       </div>
 
+      {fileError && <p className="text-sm text-error" role="alert">{fileError}</p>}
+
       {file && (
-        <div className="mt-4 flex items-center justify-between rounded-xl border border-primary/40 px-4 py-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-error/10 text-error">
-              <FileText className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-sm font-semibold text-on-surface">{file.name}</p>
+        <div className="flex items-center gap-3 rounded-xl bg-primary/8 px-3 py-2 sm:px-4">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+            <FileText className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-on-surface wrap-break-word">{file.name}</p>
               <p className="text-xs text-on-surface-variant">{formatFileSize(file.size)}</p>
-            </div>
           </div>
-          <div className="flex items-center gap-4 text-[11px] font-semibold uppercase tracking-wide">
-            <button
-              type="button"
-              onClick={() => inputRef.current?.click()}
-              className="text-primary hover:opacity-70"
-            >
-              Replace
-            </button>
-            <button
-              type="button"
-              onClick={() => setFile(null)}
-              className="text-error hover:opacity-70"
-            >
-              Remove
-            </button>
-          </div>
+          <Button type="button" variant="ghost" className="min-h-11 px-2 text-xs text-error" onClick={() => {
+            setFileError("");
+            onFileChange(null);
+          }}>
+            Remove
+          </Button>
         </div>
       )}
 
-      <div className="mt-6 flex justify-end gap-3">
-        <Button variant="secondary" className="rounded-full" onClick={onCancel}>
-          Cancel
+      <div className="flex flex-wrap justify-end gap-2 pt-1">
+        <Button type="button" variant="ghost" className="min-h-11 rounded-xl" onClick={onBack}>
+          {backLabel}
         </Button>
-        <Button className="rounded-full" onClick={handleNext} disabled={!file}>
-          Next
+        <Button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl" onClick={onNext} disabled={!file || !!fileError}>
+          Review submission <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </Button>
       </div>
-    </Card>
+    </div>
   );
 }

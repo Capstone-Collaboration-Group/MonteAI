@@ -1,76 +1,48 @@
-import type { ThesisResponseDto } from "@monteai/types";
-import {LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer,} from "recharts";
+import type { ThesisCountsDto } from "@monteai/types";
+import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
 
 interface SubmissionHealthCardProps {
-  theses: ThesisResponseDto[];
+  counts: ThesisCountsDto | null;
+  hasError?: boolean;
 }
 
-export function SubmissionHealthCard({ theses }: SubmissionHealthCardProps) {
-  const indexedTheses = theses.filter((thesis) => thesis.status === "Indexed" && thesis.indexedAt);
-
-  const yearlyCounts = indexedTheses.reduce<Record<number, number>>(
-    (counts, thesis) => {
-      const year = new Date(thesis.indexedAt!).getFullYear();
-      counts[year] = (counts[year] ?? 0) + 1;
-      return counts;
-    },
-    {}
-  );
-
-  const yearlyData = Object.entries(yearlyCounts)
-    .map(([year, count]) => ({
-      year,
-      count,
-    }))
-    .sort((a, b) => Number(a.year) - Number(b.year));
-
-  const approvalRate =
-    theses.length > 0
-      ? Math.round((indexedTheses.length / theses.length) * 100)
-      : 0;
+export function SubmissionHealthCard({ counts, hasError = false }: SubmissionHealthCardProps) {
+  const yearlyData = counts?.indexedByYear ?? [];
+  const indexedRate = counts?.total ? Math.round(100 * counts.indexed / counts.total) : 0;
 
   return (
-    <div className="flex h-full flex-col rounded-2xl bg-primary p-6">
-      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-on-primary/60">
+    <section aria-label="Submission health" className="flex h-full min-w-0 flex-col rounded-2xl bg-primary p-6 text-on-primary">
+      <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-on-primary/75">
         Submission Health
-      </p>
+      </h2>
 
       <p className="mt-3 font-sans text-4xl font-semibold leading-none text-on-primary">
-        {approvalRate}%
+        {counts?.indexed.toLocaleString() ?? "—"}
         <span className="ml-2 align-middle text-base font-sans font-normal text-on-primary/75">
-          Approval
+          indexed theses
         </span>
       </p>
 
-      <p className="mt-3 text-sm leading-relaxed text-on-primary/75">
-        Based on indexed theses in the repository.
+      <p className="mt-3 text-sm leading-relaxed text-on-primary/85" aria-live="polite">
+        {counts ? `${indexedRate}% of ${counts.total.toLocaleString()} theses you can view across all institutes.`
+          : hasError ? "Repository totals are unavailable right now." : "Loading repository totals…"}
       </p>
 
-      <div className="mt-auto h-40 pt-6">
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={yearlyData}>
-            <XAxis
-              dataKey="year"
-              tick={{ fontSize: 10 }}
-              stroke="currentColor"
-            />
-            <YAxis
-              allowDecimals={false}
-              tick={{ fontSize: 10 }}
-              stroke="currentColor"
-            />
-            <Tooltip />
-            <Line
-              type="monotone"
-              dataKey="count"
-              stroke="currentColor"
-              strokeWidth={2}
-              dot
-              activeDot={{ r: 5 }}
-            />
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
-    </div>
+      {yearlyData.length > 0 && (
+        <div className="mt-auto pt-5">
+          <p className="mb-2 text-xs font-medium text-on-primary/85">Indexed by year</p>
+          <div className="h-32 min-w-0">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+              <LineChart data={yearlyData}>
+                <XAxis dataKey="year" tick={{ fontSize: 11 }} stroke="currentColor" />
+                <YAxis width={28} allowDecimals={false} tick={{ fontSize: 11 }} stroke="currentColor" />
+                <Tooltip />
+                <Line type="monotone" name="Indexed theses" dataKey="count" stroke="currentColor" strokeWidth={2} dot />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }

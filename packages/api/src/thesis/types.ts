@@ -3,6 +3,8 @@ import type {
     UpdateThesisDto,
     ThesisResponseDto,
     ThesisCountsDto,
+    ThesisCatalogFilter,
+    ThesisCatalogPageDto,
     IngestThesisDto,
     IngestThesisResponseDto,
     AnnotationResponseDto,
@@ -32,13 +34,15 @@ export interface ThesisService {
     getSchedulableTheses(): Promise<SchedulableThesisDto[]>;
     /** @param program Optional academic-program filter (ICS / IBE / ITE); omitted/unknown returns unfiltered. */
     getTheses(program?: ThesisProgram): Promise<ThesisResponseDto[]>;
+    /** Filters the visible catalog before fetching the requested page. */
+    getCatalogPage(filter: ThesisCatalogFilter, page: number, signal?: AbortSignal): Promise<ThesisCatalogPageDto>;
     /**
      * Dashboard aggregates (GET /thesis/counts) — total / awaiting review /
      * approved or scheduled / indexed, computed over the whole catalog.
      */
     getThesisCounts(): Promise<ThesisCountsDto>;
     /** Searches the catalog with a fast SQL title/author match or Pinecone similarity. */
-    searchTheses(query: string, mode: "exact" | "semantic"): Promise<ThesisResponseDto[]>;
+    searchTheses(query: string, mode: "exact" | "semantic", filter?: ThesisCatalogFilter, signal?: AbortSignal): Promise<ThesisResponseDto[]>;
     updateThesis(thesisId: string, dto: UpdateThesisDto): Promise<boolean>;
     updateThesisStatus(thesisId: string, status: string): Promise<boolean>;
     deleteThesis(thesisId: string): Promise<boolean>;

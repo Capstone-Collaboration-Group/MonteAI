@@ -108,6 +108,8 @@ export interface ThesisCountsDto {
   approved: number;
   scheduled: number;
   indexed: number;
+  /** Indexed records with a known indexing date, grouped by year. */
+  indexedByYear: { year: number; count: number }[];
   rejected: number;
   /** Any stored status the API does not recognize. */
   other: number;
@@ -152,6 +154,16 @@ export type ThesisActionType =
 // sides match on keywords rather than equality. Bare "education" is never an
 // ITE keyword: it would collide with "Institute of Business Education".
 export type ThesisProgram = "ICS" | "IBE" | "ITE";
+
+export interface ThesisCatalogFilter {
+  program?: ThesisProgram;
+  status?: ThesisStatus;
+}
+
+export interface ThesisCatalogPageDto {
+  items: ThesisResponseDto[];
+  hasMore: boolean;
+}
 
 export const THESIS_PROGRAMS: ReadonlyArray<{ code: ThesisProgram; label: string }> = [
   { code: "ICS", label: "Institute of Computing Studies" },
@@ -203,6 +215,14 @@ export interface ThesisSummary {
 }
 
 
+export function normalizeThesisStatus(value: string | null | undefined): string {
+  const status = (value ?? "Pending").trim().toLowerCase();
+  if (status === "published") return "indexed";
+  if (status === "for revision") return "revision";
+  if (status === "underreview") return "under review";
+  return status;
+}
+
 export function toThesisSummary(dto: ThesisResponseDto): ThesisSummary {
   return {
     id: dto.id,
@@ -210,7 +230,7 @@ export function toThesisSummary(dto: ThesisResponseDto): ThesisSummary {
     title: dto.title ?? "Untitled",
     authors: dto.authors ?? [],
     institute: dto.institute ?? "-",
-    status: (dto.status?.toLowerCase() ?? "pending") as ThesisStatus,
+    status: normalizeThesisStatus(dto.status) as ThesisStatus,
     submittedDate: dto.submittedAt ?? dto.updatedAt,
     excerpt: dto.abstract,
     submitterRole: dto.submitterRole,
@@ -329,4 +349,3 @@ export function toViewerRole(role: string | null | undefined): ViewerRole {
       return "student";
   }
 }
-

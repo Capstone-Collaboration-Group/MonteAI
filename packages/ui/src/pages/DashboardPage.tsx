@@ -24,6 +24,7 @@ import {
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { EmptyState, PageHeader } from "../components/common";
+import type { StatusFilter } from "../components/Thesis/catalogFilters";
 
 const dateFormatter = new Intl.DateTimeFormat("en-US", {
   month: "short",
@@ -44,7 +45,9 @@ export interface DashboardPageProps {
   /** Admin-only: GET /analytics/overview rejects Program Heads. */
   canViewAnalytics?: boolean;
   eyebrow?: string;
-  onBrowseTheses?: () => void;
+  /** An explicit status, including "None", starts a fresh catalog view. */
+  onBrowseTheses?: (status?: StatusFilter) => void;
+  onOpenSchedule?: () => void;
   onOpenThesis?: (thesisId: string) => void;
 }
 
@@ -54,6 +57,7 @@ export function DashboardPage({
   canViewAnalytics = false,
   eyebrow = "Administrator dashboard",
   onBrowseTheses,
+  onOpenSchedule,
   onOpenThesis,
 }: DashboardPageProps) {
   // Recent-records table only — the metric cards use the aggregate endpoint
@@ -86,38 +90,45 @@ export function DashboardPage({
 
   const topQueries = overview?.topQueries.slice(0, TOP_QUERY_LIMIT) ?? [];
 
-  const metrics = useMemo(() => {
-    return [
-      {
-        title: "Theses returned",
-        value: counts?.total,
-        detail: "All records in the catalog",
-        icon: FileText,
-        accent: "bg-primary/10 text-primary",
-      },
-      {
-        title: "Awaiting review",
-        value: counts?.awaitingReview,
-        detail: "Pending, under review or revision requested",
-        icon: Clock3,
-        accent: "bg-amber-100 text-amber-700",
-      },
-      {
-        title: "Approved or scheduled",
-        value: counts?.approvedOrScheduled,
-        detail: "Cleared or defense booked, not yet indexed",
-        icon: BadgeCheck,
-        accent: "bg-status-approved/10 text-status-approved",
-      },
-      {
-        title: "Indexed",
-        value: counts?.indexed,
-        detail: "Available to AI retrieval",
-        icon: Database,
-        accent: "bg-blue-100 text-blue-700",
-      },
-    ];
-  }, [counts]);
+  const browseCatalog = onBrowseTheses ? () => onBrowseTheses() : undefined;
+  const metrics = [
+    {
+      title: "Theses returned",
+      value: counts?.total,
+      detail: "All records in the catalog",
+      icon: FileText,
+      accent: "bg-primary/10 text-primary",
+      actionLabel: "View all theses",
+      action: onBrowseTheses && (() => onBrowseTheses("None")),
+    },
+    {
+      title: "Awaiting review",
+      value: counts?.awaitingReview,
+      detail: "Pending, under review or revision requested",
+      icon: Clock3,
+      accent: "bg-amber-100 text-amber-700",
+      actionLabel: "View pending theses",
+      action: onBrowseTheses && (() => onBrowseTheses("pending")),
+    },
+    {
+      title: "Approved or scheduled",
+      value: counts?.approvedOrScheduled,
+      detail: "Cleared or defense booked, not yet indexed",
+      icon: BadgeCheck,
+      accent: "bg-status-approved/10 text-status-approved",
+      actionLabel: "Open schedule",
+      action: onOpenSchedule,
+    },
+    {
+      title: "Indexed",
+      value: counts?.indexed,
+      detail: "Available to AI retrieval",
+      icon: Database,
+      accent: "bg-blue-100 text-blue-700",
+      actionLabel: "View indexed theses",
+      action: onBrowseTheses && (() => onBrowseTheses("indexed")),
+    },
+  ];
 
   const recentTheses = useMemo(
     () =>
@@ -139,7 +150,7 @@ export function DashboardPage({
               type="button"
               variant="secondary"
               className="rounded-full"
-              onClick={onBrowseTheses}
+              onClick={browseCatalog}
             >
               <span className="flex items-center gap-2">
                 Browse theses <ArrowRight className="h-4 w-4" />
@@ -178,7 +189,10 @@ export function DashboardPage({
           {metrics.map((item) => {
             const Icon = item.icon;
             return (
-              <Card key={item.title} className="p-5">
+              <Card
+                key={item.title}
+                className={`relative p-5 ${item.action ? "transition-colors hover:border-primary/50 hover:bg-surface focus-within:border-primary" : ""}`}
+              >
                 <div className="flex items-start justify-between gap-3">
                   <div className={`rounded-xl p-3 ${item.accent}`}>
                     <Icon aria-hidden="true" className="h-5 w-5" />
@@ -192,6 +206,17 @@ export function DashboardPage({
                 </h3>
                 <p className="mt-1 text-sm font-medium text-on-surface">{item.title}</p>
                 <p className="mt-1 text-xs text-on-surface-variant">{item.detail}</p>
+                {item.action && (
+                  <button
+                    type="button"
+                    aria-label={`${item.title}: ${item.actionLabel}`}
+                    onClick={item.action}
+                    className="group flex w-full cursor-pointer items-center gap-1.5 pt-4 text-left text-xs font-semibold text-primary after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-primary"
+                  >
+                    {item.actionLabel}
+                    <ArrowRight aria-hidden="true" className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                  </button>
+                )}
               </Card>
             );
           })}
@@ -373,7 +398,7 @@ export function DashboardPage({
               type="button"
               variant="secondary"
               className="rounded-full"
-              onClick={onBrowseTheses}
+              onClick={browseCatalog}
             >
               View catalog
             </Button>
@@ -394,7 +419,7 @@ export function DashboardPage({
               title="No thesis records yet"
               description="When theses are submitted or archived, the latest records will appear here."
               action={
-                <Button type="button" onClick={onBrowseTheses}>
+                <Button type="button" onClick={browseCatalog}>
                   Open thesis catalog
                 </Button>
               }

@@ -1,164 +1,105 @@
-import { useState } from "react";
-import { X } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { Check, FileUp, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { MetadataForm, type ThesisMetadata } from "./MetadataForm";
 import { UploadThesisDocument } from "./UploadThesisDocument";
 import { ConfirmGroupInformation } from "./ConfirmGroupInformation";
-import { useUserProfile } from "@monteai/hooks";
-import { Textarea, toast } from "@monteai/ui";
+import { thesesKeys, useUserProfile } from "@monteai/hooks";
+import { Spinner, Textarea, toast } from "@monteai/ui";
 import { getApiErrorMessage } from "@monteai/utils";
 import { profileService } from "../lib/authService";
 import { thesisService } from "../lib/thesisService";
-import type { SubmitThesisDto } from "@monteai/types";
 import { isStudent } from "@monteai/types";
 
 type Step = "metadata" | "upload" | "confirm";
+type SubmissionMode = "initial" | "revision";
+
+const STEPS: Record<Step, { label: string; title: string; description: string }> = {
+  metadata: { label: "Details", title: "Manuscript details", description: "Add the title and abstract reviewers will see. Enter N/A if the abstract isn't ready yet." },
+  upload: { label: "PDF", title: "Upload your manuscript", description: "Choose the PDF you want to submit for review." },
+  confirm: { label: "Review", title: "Review your submission", description: "Make sure the information and attachment are correct before you send them." },
+};
 
 interface ThesisSubmissionModalProps {
   open: boolean;
   onClose: () => void;
   onSubmitted?: () => void;
-  mode?: "initial" | "revision";
+  mode?: SubmissionMode;
   thesisId?: string;
 }
 
 export function ThesisSubmissionModal({
   open,
+  mode = "initial",
+  ...props
+}: ThesisSubmissionModalProps) {
+  return open ? <SubmissionWizard key={`${mode}:${props.thesisId ?? ""}`} mode={mode} {...props} /> : null;
+}
+
+function SubmissionWizard({
   onClose,
   onSubmitted,
-  mode = "initial",
+  mode,
   thesisId,
-}: ThesisSubmissionModalProps) {
+}: Omit<ThesisSubmissionModalProps, "open" | "mode"> & { mode: SubmissionMode }) {
+  const isRevision = mode === "revision";
   const queryClient = useQueryClient();
-  const { profile, isLoading, error } = useUserProfile(profileService);  
+  const { profile, isLoading, error } = useUserProfile(profileService);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const stepHeadingRef = useRef<HTMLHeadingElement>(null);
+  const titleId = useId();
+  const revisionAbstractId = useId();
 
-  const [step, setStep] = useState<Step>(mode === "revision" ? "upload" : "metadata");
+  const [step, setStep] = useState<Step>(isRevision ? "upload" : "metadata");
   const [metadata, setMetadata] = useState<ThesisMetadata | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [revisionAbstract, setRevisionAbstract] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submissionError, setSubmissionError] = useState("");
 
-  if (!open) {
-    return null;
-  }
+  const student = profile && isStudent(profile) ? profile : null;
+  const group = student?.researchGroup;
+  let restriction = "";
+  if (error || !profile) restriction = "We couldn't load your profile. Close this dialog and try again.";
+  else if (profile.role !== "Student" && profile.role !== "Faculty") restriction = "Only students and faculty can submit a thesis.";
+  else if (student && student.yearLevel !== 3 && student.yearLevel !== 4) restriction = "Only 3rd and 4th year students may submit a manuscript.";
+  else if (student && !group) restriction = "Join a research group before submitting a manuscript.";
+  else if (isRevision && !thesisId) restriction = "There is no manuscript to revise.";
 
-  if (isLoading) {
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-        <div className="rounded-xl bg-surface-container-low p-8 shadow-xl">
-          Loading your profile...
-        </div>
-      </div>
-    );
-  }
+  const program = [...new Set(group?.members.map((member) => member.program).filter(Boolean))].join(", ") || student?.program || "—";
+  const institute = group?.institute || (profile?.role === "Faculty" ? profile.institute : student?.institute) || "—";
+  const names = group?.members.map((member) => member.name).filter(Boolean) ?? [];
+  const members = names.length > 0 ? names : profile ? [`${profile.firstName} ${profile.lastName}`.trim()] : [];
+  const steps: Step[] = isRevision ? ["upload", "confirm"] : ["metadata", "upload", "confirm"];
+  const activeStep = steps.indexOf(step);
 
-  if (error || !profile) {
-    return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-        <div className="rounded-xl bg-surface-container-low p-8 shadow-xl">
-          Unable to load your profile.
-        </div>
-      </div>
-    );
-  }
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
 
-
-
-// Students and faculty may submit (faculty need no research group or
-// leadership position — the server applies the year-level and group gates
-// to students only).
-if (profile.role === "Admin" || profile.role === "ProgramHead") {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="rounded-xl bg-surface-container-low p-8 shadow-xl">
-        Only students and faculty can submit a thesis.
-      </div>
-    </div>
-  );
-}
-
-// Only 3rd/4th year students may submit (initial + revision) — the server
-// rejects the request too; this just fails fast in the UI. Faculty skip it.
-if (profile.role === "Student" && profile.yearLevel !== 3 && profile.yearLevel !== 4) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="rounded-xl bg-surface-container-low p-8 shadow-xl">
-        Only 3rd and 4th year students may submit a manuscript.
-      </div>
-    </div>
-  );
-}
-
-// Group-derived metadata is student-only; faculty fill the confirmation with
-// their own name and institute (the server stores Authors from that step).
-const studentProfile = isStudent(profile) ? profile : null;
-const groupProgram =
-  studentProfile?.researchGroup?.members
-    .map((member) => member.program)
-    .filter(Boolean)
-    .join(", ") || studentProfile?.program || "—";
-const groupInstitute =
-  studentProfile?.researchGroup?.institute || profile.institute;
-const groupMembers =
-  studentProfile?.researchGroup?.members
-    .map((member) => member.name)
-    .join(", ") || `${profile.firstName} ${profile.lastName}`;
-
-
-
-  const handleCancelFromUpload = () => {
-    if (mode === "revision") {
-        onClose();
-        return;
+  useEffect(() => {
+    if (!isLoading && !restriction) {
+      if (dialogRef.current) dialogRef.current.scrollTop = 0;
+      stepHeadingRef.current?.focus({ preventScroll: true });
     }
+  }, [step, isLoading, restriction]);
 
-    setStep("metadata");
-  };
-
-  const handleCancelFromConfirm = () => {
-    setStep("upload");
-  };
-
-  const handleMetadataNext = (data: ThesisMetadata) => {
-    setMetadata(data);
-    setStep("upload");
-  };
-
-  const handleUploadNext = (selectedFile: File) => {
-    setFile(selectedFile);
-    setStep("confirm");
-  };
-
-  const handleReplaceFile = () => {
-    setStep("upload");
-  };
-
-  const handleRemoveFile = () => {
-    setFile(null);
-    setStep("upload");
-  };
-
-  // The modal stays mounted while closed — clear the wizard so the next
-  // open starts fresh (metadata → upload → confirm, or upload for revision).
-  const resetForm = () => {
-    setStep(mode === "revision" ? "upload" : "metadata");
-    setMetadata(null);
-    setFile(null);
-    setRevisionAbstract("");
+  const requestClose = () => { if (!isSubmitting) onClose(); };
+  const goToStep = (next: Step) => {
+    setSubmissionError("");
+    setStep(next);
   };
 
   const handleSubmit = async () => {
-    if (!file || isSubmitting) {
-      return;
-    }
+    if (!profile || !file || restriction || isSubmitting) return;
 
+    setSubmissionError("");
     setIsSubmitting(true);
     try {
-      if (mode === "revision") {
-        if (!thesisId) {
-          return;
-        }
-
+      if (isRevision && thesisId) {
         const success = await thesisService.createThesisVersion(
           thesisId,
           file,
@@ -166,115 +107,116 @@ const groupMembers =
           revisionAbstract.trim() || undefined
         );
 
-        if (!success) {
-          throw new Error("Failed to submit revised thesis.");
-        }
-
-        // Prefix invalidation covers list, detail, versions, and the /submit
-        // page's ["theses","my"] summary (the revision may carry a new abstract).
-        await queryClient.invalidateQueries({ queryKey: ["theses"] });
-
-        toast.success("Your revised version was submitted successfully.");
-        onSubmitted?.();
-        resetForm();
-        onClose();
+        if (!success) throw new Error("The revised version could not be saved.");
+      } else if (!isRevision && metadata) {
+        await thesisService.submitThesis({
+          title: metadata.title,
+          abstract: metadata.abstract,
+          filePath: "",
+          uploadedById: profile.id,
+        }, file);
+      } else {
         return;
       }
 
-      if (!metadata) {
-        return;
-      }
-
-      const dto: SubmitThesisDto = {
-        title: metadata.title,
-        abstract: metadata.abstract,
-        filePath: "",
-        uploadedById: profile.id,
-      };
-
-      await thesisService.submitThesis(dto, file);
-
-      // Refresh the list + the /submit page's ["theses","my"] summary so the
-      // new submission appears the moment the modal closes.
-      await queryClient.invalidateQueries({ queryKey: ["theses"] });
-
-      toast.success(
-        "Your thesis was submitted successfully and is now pending review."
-      );
+      await queryClient.invalidateQueries({ queryKey: thesesKeys.all });
+      toast.success(isRevision ? "Your revised version was submitted." : "Your manuscript was submitted for review.");
       onSubmitted?.();
-      resetForm();
       onClose();
     } catch (err) {
-      console.error("Submission error:", err);
-      toast.error(
-        getApiErrorMessage(
-          err,
-          mode === "revision"
-            ? "Failed to submit revised thesis."
-            : "Submission failed. Please try again."
-        )
-      );
+      setSubmissionError(getApiErrorMessage(err, "Couldn't submit the manuscript. Please try again."));
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="relative max-h-[90vh] w-full max-w-5xl overflow-y-auto rounded-xl bg-surface-container-low shadow-xl">
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      onCancel={(event) => { event.preventDefault(); requestClose(); }}
+      onClick={(event) => { if (event.currentTarget === event.target) requestClose(); }}
+      className="m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-2xl overflow-y-auto overscroll-contain rounded-3xl bg-surface p-0 text-on-surface shadow-2xl backdrop:bg-black/55 motion-safe:animate-[thesis-submission-enter_260ms_ease-out_both]"
+    >
+      <header className="flex items-start gap-3 bg-primary/8 px-5 py-5 sm:px-8 sm:py-6">
+        <span className="hidden size-11 shrink-0 place-items-center rounded-2xl bg-primary/12 text-primary sm:grid">
+          <FileUp className="h-5 w-5" aria-hidden="true" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-bold uppercase tracking-widest text-primary">{isRevision ? "Manuscript revision" : "New submission"}</p>
+          <h2 id={titleId} className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">{isRevision ? "Submit a revised version" : "Submit your thesis"}</h2>
+        </div>
         <button
-            type="button"
-            onClick={onClose}
-            className="absolute right-6 top-6 z-10 rounded-full p-2 text-on-surface-variant transition-colors hover:bg-surface-container hover:text-on-surface"
-            aria-label="Close thesis submission"
-            >
-            <X className="h-5 w-5" />
+          type="button"
+          onClick={requestClose}
+          disabled={isSubmitting}
+          className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-on-surface-variant transition-colors hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"
+          aria-label="Close thesis submission"
+        >
+          <X className="h-5 w-5" aria-hidden="true" />
         </button>
-        {step === "metadata" && (
-          <MetadataForm
-            onNext={handleMetadataNext}
-            initialData={metadata || undefined}
-            program={groupProgram}
-            institute={groupInstitute}
-            members={groupMembers}
-            />
-        )}
+      </header>
 
-        {step === "upload" && (
-          <UploadThesisDocument
-            initialFile={file}
-            onCancel={handleCancelFromUpload}
-            onNext={handleUploadNext}
-          />
-        )}
-
-        {step === "confirm" && file && (
+      <div className="px-5 py-5 sm:px-8 sm:py-6" aria-busy={isSubmitting || isLoading}>
+        {isLoading ? (
+          <p className="flex items-center gap-3 py-6 text-sm text-on-surface-variant" role="status"><Spinner size="sm" /> Loading your profile…</p>
+        ) : restriction ? (
+          <p className="rounded-2xl bg-error/8 p-4 text-sm text-error" role="alert">{restriction}</p>
+        ) : (
           <>
-            {mode === "revision" && (
-              <div className="px-6 pt-6 sm:px-8 sm:pt-8">
-                <Textarea
-                  label="Revised Abstract (optional)"
-                  helperText="Leave blank to keep the current abstract for this thesis."
-                  rows={5}
-                  value={revisionAbstract}
-                  onChange={(e) => setRevisionAbstract(e.target.value)}
-                  placeholder="Paste the updated abstract for this version…"
-                />
+            <ol aria-label="Submission progress" className={`mb-6 grid gap-2 ${isRevision ? "grid-cols-2" : "grid-cols-3"}`}>
+              {steps.map((item, index) => (
+                <li key={item} aria-current={step === item ? "step" : undefined} className={`flex min-w-0 items-center gap-1.5 rounded-xl px-2 py-2 text-xs font-semibold transition-colors sm:gap-2 sm:px-3 sm:text-sm ${index === activeStep ? "bg-primary/10 text-primary" : "text-on-surface-variant"}`}>
+                  <span className={`grid size-6 shrink-0 place-items-center rounded-full ${index <= activeStep ? "bg-primary text-on-primary" : "bg-surface-container"}`} aria-hidden="true">
+                    {index < activeStep ? <Check className="h-3.5 w-3.5" /> : index + 1}
+                  </span>
+                  <span>{STEPS[item].label}</span>
+                </li>
+              ))}
+            </ol>
+
+            <section key={step} className="space-y-5 motion-safe:animate-[thesis-submission-step_220ms_ease-out_both]">
+              <div>
+                <h3 ref={stepHeadingRef} tabIndex={-1} className="text-lg font-semibold tracking-tight outline-none">{STEPS[step].title}</h3>
+                <p className="mt-1 text-sm leading-relaxed text-on-surface-variant">{STEPS[step].description}</p>
               </div>
-            )}
-            <ConfirmGroupInformation
-              metadata={metadata ?? undefined}
-              file={file}
-              mode={mode}
-              isIndividual={profile.role === "Faculty"}
-              onCancel={handleCancelFromConfirm}
-              onReplaceFile={handleReplaceFile}
-              onRemoveFile={handleRemoveFile}
-              onSubmit={handleSubmit}
-            />
+
+              {step === "metadata" && (
+                <MetadataForm
+                  initialData={metadata ?? undefined}
+                  program={program}
+                  institute={institute}
+                  members={members}
+                  onNext={(data) => { setMetadata(data); goToStep("upload"); }}
+                />
+              )}
+              {step === "upload" && (
+                <UploadThesisDocument
+                  file={file}
+                  onFileChange={setFile}
+                  backLabel={isRevision ? "Cancel" : "Back to details"}
+                  onBack={isRevision ? requestClose : () => goToStep("metadata")}
+                  onNext={() => goToStep("confirm")}
+                />
+              )}
+              {step === "confirm" && file && (
+                <>
+                  {isRevision && (
+                    <div className="space-y-1.5">
+                      <label htmlFor={revisionAbstractId} className="text-sm font-semibold">Revised abstract <span className="font-normal text-on-surface-variant">(optional)</span></label>
+                      <Textarea id={revisionAbstractId} rows={4} value={revisionAbstract} disabled={isSubmitting}
+                        onChange={(event) => setRevisionAbstract(event.target.value)} helperText="Leave blank to keep the current abstract." />
+                    </div>
+                  )}
+                  <ConfirmGroupInformation metadata={metadata ?? undefined} file={file} mode={mode}
+                    isSubmitting={isSubmitting} onBack={() => goToStep("upload")} onSubmit={() => void handleSubmit()} />
+                  {submissionError && <p className="text-sm text-error" role="alert">{submissionError}</p>}
+                </>
+              )}
+            </section>
           </>
         )}
       </div>
-    </div>
+    </dialog>
   );
 }

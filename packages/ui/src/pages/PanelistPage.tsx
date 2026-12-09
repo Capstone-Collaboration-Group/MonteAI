@@ -1,19 +1,18 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { useCreateAccount, useDeleteFaculty, usePanelistSchedules } from "@monteai/hooks";
+import { useCreateAccount, usePanelistSchedules } from "@monteai/hooks";
 import type { AccountService, FacultyService, PanelistScheduleService } from "@monteai/api";
-import type { CreateManagedAccountDto, PanelistResponseDto } from "@monteai/types";
-import { getApiErrorMessage } from "@monteai/utils";
+import type { CreateManagedAccountDto } from "@monteai/types";
 import {
   PRIVACY_NOTICE_VERSION,
   TERMS_AND_CONDITIONS_VERSION,
 } from "@monteai/types";
-import { ConfirmDialog } from "../components/common";
 import { PanelistView, PanelistViewSkeleton } from "../components/Panelist";
 import {
   AccountDrawer,
   type AccountFormValues,
 } from "../components/Accounts";
+import { ManagedAccountDialogs, type ManagedAccountAction } from "../components/Accounts/ManagedAccountDialogs";
 
 interface PanelistPageProps {
   panelistScheduleService: PanelistScheduleService;
@@ -24,9 +23,8 @@ interface PanelistPageProps {
    */
   accountService?: AccountService;
   /**
-   * Staff-provisioned account deletion backend (Faculty service — guest
-   * panelists live behind the faculty delete endpoint). Optional so the page
-   * still renders read-only for non-staff contexts.
+   * Faculty-backed profiles share the same edit and removal endpoints.
+   * Optional so the page can render read-only in other contexts.
    */
   facultyService?: FacultyService;
   /** Current signed-in profile role — controls who may create accounts. */
@@ -65,13 +63,11 @@ export function PanelistPage({
   } = usePanelistSchedules(panelistScheduleService);
 
   const createAccount = useCreateAccount(accountService);
-  const deleteFaculty = useDeleteFaculty(facultyService);
   const [accountDrawerOpen, setAccountDrawerOpen] = useState(false);
-  const [deleting, setDeleting] = useState<PanelistResponseDto | null>(null);
-  const canCreate =
-    !!accountService && (role === "Admin" || role === "ProgramHead");
-  const canDeletePanelists =
-    !!facultyService && (role === "Admin" || role === "ProgramHead");
+  const [accountAction, setAccountAction] = useState<ManagedAccountAction | null>(null);
+  const isStaff = role === "Admin" || role === "ProgramHead";
+  const canCreate = !!accountService && isStaff;
+  const canManage = !!facultyService && isStaff;
 
   const handleCreateAccount = async (values: AccountFormValues) => {
     const created = await createAccount.mutateAsync(toCreateDto(values));
@@ -79,19 +75,6 @@ export function PanelistPage({
       `${created.role === "Guest" ? "Guest panelist" : "Panelist"} account created for ${created.email}`,
     );
     setAccountDrawerOpen(false);
-  };
-
-  const confirmDelete = async () => {
-    if (!deleting) return;
-    try {
-      const ok = await deleteFaculty.mutateAsync(deleting.id);
-      if (ok) toast.success("Guest panelist account deleted");
-      else toast.error("Couldn't delete the guest panelist");
-    } catch (err) {
-      toast.error(getApiErrorMessage(err, "Couldn't delete the guest panelist"));
-    } finally {
-      setDeleting(null);
-    }
   };
 
   if (loadingPanelists) {
@@ -105,7 +88,7 @@ export function PanelistPage({
         isLoading={loadingPanelists}
         hasError={!!panelistError}
         onCreateNew={canCreate ? () => setAccountDrawerOpen(true) : onCreateNew}
-        onDelete={canDeletePanelists ? setDeleting : undefined}
+        onManage={canManage ? setAccountAction : undefined}
       />
 
       {canCreate && (
@@ -119,20 +102,13 @@ export function PanelistPage({
         />
       )}
 
-      <ConfirmDialog
-        open={deleting !== null}
-        title="Delete guest panelist?"
-        description={
-          deleting
-            ? `This will permanently remove the guest panelist account for "${deleting.firstName} ${deleting.lastName}" (${deleting.email}). This action cannot be undone.`
-            : undefined
-        }
-        confirmLabel="Remove panelist"
-        variant="danger"
-        loading={deleteFaculty.isPending}
-        onConfirm={confirmDelete}
-        onCancel={() => setDeleting(null)}
-      />
+      {canManage && facultyService && accountAction && (
+        <ManagedAccountDialogs
+          action={accountAction}
+          facultyService={facultyService}
+          onClose={() => setAccountAction(null)}
+        />
+      )}
     </>
   );
 }

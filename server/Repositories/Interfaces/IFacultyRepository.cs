@@ -10,8 +10,9 @@ namespace server.Repositories.Interfaces
 
         Task<bool> CreateFacultyAsync(Faculty faculty);
 
-        Task<bool> UpdateFacultyAsync(Faculty faculty, string id);
+        Task<bool> UpdateFacultyAsync(Faculty faculty, string id,
+            bool clearMiddleInitial = false, bool clearSuffix = false);
 
-        Task<bool> DeleteFacultyAsync(string id);
+        Task<FacultyDeletionResult> DeleteFacultyAsync(string id);
     }
 }

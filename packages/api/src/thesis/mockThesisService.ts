@@ -4,6 +4,7 @@ import type {
     SubmitThesisDto,
     ThesisResponseDto,
     ThesisCountsDto,
+    ThesisCatalogFilter,
     UpdateThesisDto,
     IngestThesisDto,
     IngestThesisResponseDto,
@@ -14,7 +15,7 @@ import type {
     ThesisProgram,
     SchedulableThesisDto,
 } from "@monteai/types";
-import { instituteMatchesProgram } from "@monteai/types";
+import { instituteMatchesProgram, normalizeThesisStatus } from "@monteai/types";
 import { MOCK_THESIS_PDF_DATA_URL } from "./mockThesisPdf";
 import { hasSchedule, findScheduleByGroup } from "../schedule/mockScheduleService";
 
@@ -261,6 +262,13 @@ function annotationKey(thesisId: string, versionId: string) {
 
 // ── Service ───────────────────────────────────────────────────────────────────
 
+function catalogRecords(filter: ThesisCatalogFilter = {}) {
+    return [...thesesMap.values()].map(withMockStatus).filter((thesis) =>
+        (!filter.program || instituteMatchesProgram(thesis.institute, filter.program)) &&
+        (!filter.status || normalizeThesisStatus(thesis.status) === filter.status),
+    );
+}
+
 export const mockThesisService: ThesisService = {
 
     // Theses
@@ -285,6 +293,18 @@ export const mockThesisService: ThesisService = {
         return program
             ? all.filter((t) => instituteMatchesProgram(t.institute, program))
             : all;
+    },
+
+    async getCatalogPage(filter, page) {
+        await delay(250);
+        const pageSize = 20;
+        const records = catalogRecords(filter).sort((a, b) =>
+            (a.submittedAt ?? "").localeCompare(b.submittedAt ?? "") || a.id.localeCompare(b.id),
+        );
+        return {
+            items: records.slice((page - 1) * pageSize, page * pageSize),
+            hasMore: records.length > page * pageSize,
+        };
     },
 
     // Mirrors GET /thesis/schedulable: Pending + For Revision (stored
@@ -343,23 +363,29 @@ export const mockThesisService: ThesisService = {
             approved: 0,
             scheduled: 0,
             indexed: 0,
+            indexedByYear: [],
             rejected: 0,
             other: 0,
             awaitingReview: 0,
             approvedOrScheduled: 0,
         };
 
-        for (const thesis of Array.from(thesesMap.values()).map(withMockStatus)) {
+        const indexedByYear = new Map<number, number>();
+        for (const thesis of catalogRecords()) {
             counts.total += 1;
-            const raw = (thesis.status ?? "Pending").trim().toLowerCase();
-            const status = raw === "published" ? "indexed" : raw;
+            const status = normalizeThesisStatus(thesis.status);
             switch (status) {
                 case "pending": counts.pending += 1; break;
                 case "under review": counts.underReview += 1; break;
                 case "revision": counts.revision += 1; break;
                 case "approved": counts.approved += 1; break;
                 case "scheduled": counts.scheduled += 1; break;
-                case "indexed": counts.indexed += 1; break;
+                case "indexed": {
+                    counts.indexed += 1;
+                    const year = new Date(thesis.indexedAt ?? "").getUTCFullYear();
+                    if (Number.isFinite(year)) indexedByYear.set(year, (indexedByYear.get(year) ?? 0) + 1);
+                    break;
+                }
                 case "rejected": counts.rejected += 1; break;
                 default: counts.other += 1; break;
             }
@@ -367,13 +393,15 @@ export const mockThesisService: ThesisService = {
 
         counts.awaitingReview = counts.pending + counts.underReview + counts.revision;
         counts.approvedOrScheduled = counts.approved + counts.scheduled;
+        counts.indexedByYear = [...indexedByYear].sort(([a], [b]) => a - b)
+            .map(([year, count]) => ({ year, count }));
         return counts;
     },
 
-    async searchTheses(query, mode) {
+    async searchTheses(query, mode, filter) {
         await delay(mode === "exact" ? 250 : 400);
         const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
-        const all = Array.from(thesesMap.values());
+        const all = catalogRecords(filter);
         const scored = all
             .map((thesis) => {
                 const title = thesis.title?.toLowerCase() ?? "";
@@ -523,8 +551,9 @@ export const mockThesisService: ThesisService = {
         return true;
     },
 
-    // Latest-only delete (3→2→1); deleting the final version removes the whole
-    // thesis + its annotations — same cascade as the server.
+    // Latest-only delete (3→2→1). While the defense is scheduled the initial
+    // version is protected; deleting the final version otherwise removes the
+    // whole thesis + its annotations — same rules as the server.
     async deleteThesisVersion(thesisId: string, versionId: string): Promise<boolean> {
         await delay(300);
         const versions = versionsMap.get(thesisId);
@@ -533,6 +562,14 @@ export const mockThesisService: ThesisService = {
         const sorted = [...versions].sort((a, b) => a.versionNumber - b.versionNumber);
         const target = sorted.find((v) => v.id === versionId);
         if (!target) return false;
+
+        const thesis = thesesMap.get(thesisId);
+        const isScheduled = (thesis?.status ?? "").trim().toLowerCase() === "scheduled";
+        if (target.versionNumber <= 1 && isScheduled) {
+            throw new Error(
+                "The initial version can't be deleted because the defense is scheduled."
+            );
+        }
 
         if (sorted[sorted.length - 1].id !== versionId) {
             throw new Error("Only the latest thesis version can be deleted.");

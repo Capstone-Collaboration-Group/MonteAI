@@ -43,6 +43,15 @@ public class FirebaseAuthMiddleware : AuthenticationHandler<FirebaseAuthOptions>
         var session = sessionTokens.ValidateAccessToken(token);
         if (session != null)
         {
+            // These accounts can be removed from the staff directories. An
+            // already-issued MFA token must not outlive its application profile.
+            if (session.Role is "Faculty" or "Panelist" or "Guest")
+            {
+                var faculty = Context.RequestServices.GetRequiredService<IFacultyService>();
+                if ((await faculty.GetByIdAsync(session.Uid))?.IsActive != true)
+                    return AuthenticateResult.Fail("Account is no longer active.");
+            }
+
             var claims = new List<Claim>
             {
                 new(ClaimTypes.NameIdentifier, session.Uid),

@@ -3,6 +3,7 @@ export * from "./SchedulePage";
 export * from "./SettingsPage";
 export { default as BackupPage } from "./Backup";
 export * from "./ThesisCatalogPage";
+export { readThesisCatalogPreset, thesisCatalogNavigationState } from "../components/Thesis/catalogFilters";
 export * from "./FacultyPage";
 export * from "./PanelistPage";
 export * from "./ChatPage";

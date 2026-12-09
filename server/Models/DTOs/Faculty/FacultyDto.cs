@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 namespace server.Models.DTOs.Faculty
 {
@@ -35,17 +36,16 @@ namespace server.Models.DTOs.Faculty
         public string Institute { get; set; } = string.Empty;
     }
 
+    // Profile edits must not change credentials, authentication role or status.
+    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     public class UpdateFacultyDto
     {
-        [EmailAddress]
-        [RegularExpression(@"^[a-zA-Z0-9._%+-]+@(student\.)?pnm\.edu\.ph$", ErrorMessage = "Email must be a valid @pnm.edu.ph or @student.pnm.edu.ph address.")]
-        [MaxLength(100)]
-        public string? Email { get; set; }
-
         [MaxLength(50)]
         public string? FirstName { get; set; }
 
-        public char? MiddleInitial { get; set; }
+        // Omit optional fields to leave them unchanged; send "" to clear them.
+        [RegularExpression("^[A-Za-z]$", ErrorMessage = "Middle initial must be a single letter.")]
+        public string? MiddleInitial { get; set; }
 
         [MaxLength(50)]
         public string? LastName { get; set; }
@@ -53,13 +53,8 @@ namespace server.Models.DTOs.Faculty
         [MaxLength(10)]
         public string? Suffix { get; set; }
 
-        [MaxLength(20)]
-        public string? Role { get; set; }
-
         [MaxLength(100)]
         public string? Institute { get; set; }
-
-        public bool? IsActive { get; set; }
     }
 
     public class FacultyResponseDto

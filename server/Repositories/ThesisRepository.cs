@@ -101,21 +101,18 @@ namespace server.Repositories
         public async Task<IEnumerable<Thesis>> GetFirst20ThesisAsync(
             string? program = null,
             ThesisCaller? caller = null)
+            => await GetCatalogAsync(new ThesisCatalogFilter(program, null), 0, 10, caller);
+
+        private IQueryable<Thesis> CatalogQuery() => _db.Theses
+            .Include(t => t.ResearchGroup).ThenInclude(rg => rg!.Schedules)
+            .Include(t => t.ResearchGroup).ThenInclude(rg => rg!.Leader)
+            .Include(t => t.ResearchGroup).ThenInclude(rg => rg!.Students)
+            .AsNoTracking();
+
+        private static IQueryable<Thesis> ApplyCatalogFilter(IQueryable<Thesis> query, ThesisCatalogFilter? filter)
         {
-            var query = _db.Theses
-                .Include(t => t.ResearchGroup)
-                    .ThenInclude(rg => rg!.Schedules)
-                .Include(t => t.ResearchGroup)
-                    .ThenInclude(rg => rg!.Leader)
-                .Include(t => t.ResearchGroup)
-                    .ThenInclude(rg => rg!.Students) // member names → ThesisResponseDto.Authors
-                .AsNoTracking()
-                .AsQueryable();
-
-            query = ApplyVisibility(query, caller);
-
-            if (!string.IsNullOrWhiteSpace(program) &&
-                ProgramKeywords.TryGetValue(program.Trim(), out var keywords))
+            if (filter?.Program?.Trim() is { Length: > 0 } program &&
+                ProgramKeywords.TryGetValue(program, out var keywords))
             {
                 // Null guards above are not visible inside the lambda for the
                 // compiler; '!' is erased before the expression tree is built,
@@ -127,10 +124,34 @@ namespace server.Repositories
                     keywords.Any(k => t.ResearchGroup!.Leader!.Institute!.ToLower().Contains(k)));
             }
 
-            return await query
+            if (filter?.Status?.Trim().ToLowerInvariant() is { Length: > 0 } status &&
+                status is not ("none" or "all"))
+            {
+                string[] statuses = status switch
+                {
+                    "indexed" or "published" => ["indexed", "published"],
+                    "revision" or "for revision" => ["revision", "for revision"],
+                    _ => [status],
+                };
+                query = query.Where(t => statuses.Contains((t.Status ?? "Pending").Trim().ToLower()));
+            }
+
+            return query;
+        }
+
+        public async Task<IReadOnlyList<Thesis>> GetCatalogAsync(
+            ThesisCatalogFilter filter,
+            int skip,
+            int take,
+            ThesisCaller? caller,
+            CancellationToken cancellationToken = default)
+        {
+            return await ApplyCatalogFilter(ApplyVisibility(CatalogQuery(), caller), filter)
                 .OrderBy(t => t.SubmittedAt)
-                .Take(10)
-                .ToListAsync();
+                .ThenBy(t => t.Id)
+                .Skip(skip)
+                .Take(take)
+                .ToListAsync(cancellationToken);
         }
         public async Task<Thesis?> GetThesisByIdAsync(Guid id)
             // FindAsync would return the row without its navigations, so
@@ -317,8 +338,8 @@ namespace server.Repositories
             var query = ApplyVisibility(_db.Theses.AsNoTracking(), caller);
 
             var grouped = await query
-                .GroupBy(t => t.Status)
-                .Select(g => new { Status = g.Key, Count = g.Count() })
+                .GroupBy(t => new { t.Status, Year = t.IndexedAt.HasValue ? t.IndexedAt.Value.Year : (int?)null })
+                .Select(g => new { g.Key.Status, g.Key.Year, Count = g.Count() })
                 .ToListAsync();
 
             var counts = new ThesisCountsDto
@@ -326,16 +347,24 @@ namespace server.Repositories
                 Total = grouped.Sum(item => item.Count),
             };
 
+            var indexedByYear = new Dictionary<int, int>();
             foreach (var item in grouped)
             {
                 switch ((item.Status ?? "Pending").Trim().ToLowerInvariant())
                 {
                     case "pending": counts.Pending += item.Count; break;
-                    case "under review": counts.UnderReview += item.Count; break;
-                    case "revision": counts.Revision += item.Count; break;
+                    case "under review":
+                    case "underreview": counts.UnderReview += item.Count; break;
+                    case "revision":
+                    case "for revision": counts.Revision += item.Count; break;
                     case "approved": counts.Approved += item.Count; break;
                     case "scheduled": counts.Scheduled += item.Count; break;
-                    case "indexed": counts.Indexed += item.Count; break;
+                    case "indexed":
+                    case "published":
+                        counts.Indexed += item.Count;
+                        if (item.Year is int year)
+                            indexedByYear[year] = indexedByYear.GetValueOrDefault(year) + item.Count;
+                        break;
                     case "rejected": counts.Rejected += item.Count; break;
                     // Null status falls into the Pending bucket above, matching
                     // the entity default and the client's status mapping.
@@ -345,6 +374,8 @@ namespace server.Repositories
 
             counts.AwaitingReview = counts.Pending + counts.UnderReview + counts.Revision;
             counts.ApprovedOrScheduled = counts.Approved + counts.Scheduled;
+            counts.IndexedByYear = indexedByYear.OrderBy(item => item.Key)
+                .Select(item => new ThesisIndexedYearDto(item.Key, item.Value)).ToList();
             return counts;
         }
 
@@ -383,21 +414,12 @@ namespace server.Repositories
             string term,
             int limit,
             ThesisCaller? caller,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            ThesisCatalogFilter? filter = null)
         {
             var normalizedTerm = term.Trim().ToLower();
             var terms = normalizedTerm.Split(' ', StringSplitOptions.RemoveEmptyEntries).Distinct().ToArray();
-            var query = _db.Theses
-                .Include(t => t.ResearchGroup)
-                    .ThenInclude(rg => rg!.Schedules)
-                .Include(t => t.ResearchGroup)
-                    .ThenInclude(rg => rg!.Leader)
-                .Include(t => t.ResearchGroup)
-                    .ThenInclude(rg => rg!.Students)
-                .AsNoTracking()
-                .AsQueryable();
-
-            query = ApplyVisibility(query, caller);
+            var query = ApplyCatalogFilter(ApplyVisibility(CatalogQuery(), caller), filter);
 
             query = query.Where(t => terms.Any(keyword =>
                 (t.Title ?? "").ToLower().Contains(keyword) ||
@@ -421,21 +443,13 @@ namespace server.Repositories
         public async Task<IReadOnlyList<Thesis>> GetThesesByIdsAsync(
             IReadOnlyCollection<Guid> thesisIds,
             ThesisCaller? caller,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            ThesisCatalogFilter? filter = null)
         {
             if (thesisIds.Count == 0) return [];
 
-            var query = _db.Theses
-                .Include(t => t.ResearchGroup)
-                    .ThenInclude(rg => rg!.Schedules)
-                .Include(t => t.ResearchGroup)
-                    .ThenInclude(rg => rg!.Leader)
-                .Include(t => t.ResearchGroup)
-                    .ThenInclude(rg => rg!.Students)
-                .AsNoTracking()
-                .Where(t => thesisIds.Contains(t.Id));
-
-            query = ApplyVisibility(query, caller);
+            var query = ApplyCatalogFilter(
+                ApplyVisibility(CatalogQuery().Where(t => thesisIds.Contains(t.Id)), caller), filter);
 
             return await query.ToListAsync(cancellationToken);
         }
