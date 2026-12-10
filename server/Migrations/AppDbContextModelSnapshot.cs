@@ -274,6 +274,39 @@ namespace server.Migrations
                     b.ToTable("ConsumedIdVerificationReceipts", (string)null);
                 });
 
+            modelBuilder.Entity("server.Models.Entities.DailyPanel", b =>
+                {
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<string>("PanelistId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("AssignedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime2")
+                        .HasDefaultValueSql("GETUTCDATE()");
+
+                    b.Property<string>("PanelistType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Role")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Date", "PanelistId");
+
+                    b.ToTable("DailyPanels", (string)null);
+                });
+
             modelBuilder.Entity("server.Models.Entities.Faculty", b =>
                 {
                     b.Property<string>("Id")

@@ -14,7 +14,12 @@ import type {
   CreateScheduleDto,
   SchedulableThesisDto,
   PanelistCandidate,
+  DailyPanelResponseDto,
+  DailyPanelistDto,
+  UpsertDailyPanelDto,
+  PanelRole,
 } from "@monteai/types";
+import { getApiErrorMessage } from "@monteai/utils";
 import { DefenseCard } from "./DefenseCard";
 import { getInstituteChipTheme } from "./scheduleThemes";
 import type { DefenseCardDragAction } from "./DefenseCard";
@@ -85,10 +90,46 @@ interface ScheduleCalendarProps {
    * title). Router-agnostic: the host supplies the navigation.
    */
   onOpenThesis?: (thesisId: string) => void;
+  /** ── Day panel: the defense panel saved for a date ──────────────────────
+   * Loaded for the focused date on navigation and for a drop's target date on
+   * demand; saving pushes the panel onto that date's already-booked defenses.
+   * Omitted on read-only hosts, which hides the rail's save controls.
+   */
+  onLoadDailyPanel?: (date: string) => Promise<DailyPanelResponseDto | null>;
+  onSaveDailyPanel?: (dto: UpsertDailyPanelDto) => Promise<unknown>;
+  onClearDailyPanel?: (date: string) => Promise<unknown>;
 }
 
 const WEEKDAY_LABELS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 const DRAG_THRESHOLD_PX = 4;
+
+/** "Thu, Dec 17" for a `yyyy-mm-dd` key. */
+function formatPanelDate(dateKey: string): string {
+  return new Date(`${dateKey}T00:00:00`).toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+/** Any stored role (null/legacy) → one the rail can display and re-save. */
+function normalizePanelRole(role?: string | null): PanelRole {
+  return role === "Panel Chairperson" ||
+    role === "Panel Member" ||
+    role === "Capstone Adviser"
+    ? role
+    : "Panel Member";
+}
+
+/** A server day-panel entry → the rail's row shape. */
+function dayPanelistToPending(entry: DailyPanelistDto): PendingPanelist {
+  return {
+    id: entry.panelistId,
+    label: entry.panelistName || entry.panelistId,
+    type: entry.panelistType,
+    panelRole: normalizePanelRole(entry.role),
+  };
+}
 
 interface DragPreview {
   scheduleId: string;
@@ -124,6 +165,9 @@ export function ScheduleCalendar({
   onCreateSchedule,
   scheduledBy = "",
   onOpenThesis,
+  onLoadDailyPanel,
+  onSaveDailyPanel,
+  onClearDailyPanel,
 }: ScheduleCalendarProps) {
   const [view, setView] = useState<ViewType>("week");
   const [currentDate, setCurrentDate] = useState(new Date());
@@ -157,6 +201,180 @@ export function ScheduleCalendar({
   const pendingPanelValid =
     pendingPanelists.length >= 3 &&
     pendingPanelists.filter((p) => p.panelRole === "Panel Chairperson").length === 1;
+
+  // ── Day panel: the panel saved for a date ────────────────────────────────
+  // The cache lives in a ref so fetching ANOTHER date's panel (during a drop)
+  // never re-runs the load effect and wipes the rail's unsaved edits. The
+  // callbacks are read through refs for the same reason.
+  const dayPanelsRef = useRef(new Map<string, DailyPanelResponseDto | null>());
+  const currentDateRef = useRef(currentDate);
+  const loadDailyPanelRef = useRef(onLoadDailyPanel);
+  const [focusedPanel, setFocusedPanel] = useState<{
+    date: string;
+    panel: DailyPanelResponseDto | null;
+    loading: boolean;
+  }>({ date: "", panel: null, loading: false });
+
+  useEffect(() => {
+    loadDailyPanelRef.current = onLoadDailyPanel;
+  });
+  useEffect(() => {
+    currentDateRef.current = currentDate;
+  }, [currentDate]);
+
+  const panelDateKey = toDateKey(currentDate);
+  const savedPanel =
+    focusedPanel.date === panelDateKey ? focusedPanel.panel : null;
+
+  const panelDirty = useMemo(() => {
+    if (!savedPanel) return false;
+    const saved = new Map(
+      savedPanel.panelists.map((p) => [
+        p.panelistId.toLowerCase(),
+        normalizePanelRole(p.role),
+      ]),
+    );
+    if (saved.size !== pendingPanelists.length) return true;
+    return pendingPanelists.some(
+      (p) => saved.get(p.id.toLowerCase()) !== p.panelRole,
+    );
+  }, [savedPanel, pendingPanelists]);
+
+  const dailyPanelState: "loading" | "saved" | "dirty" | "none" =
+    focusedPanel.date !== panelDateKey || focusedPanel.loading
+      ? "loading"
+      : savedPanel
+        ? panelDirty
+          ? "dirty"
+          : "saved"
+        : "none";
+
+  // Load — and adopt into the rail — the saved panel whenever the focused
+  // date changes. Only a day switch may replace the rail's selection, so a
+  // background refetch can never clobber unsaved edits.
+  useEffect(() => {
+    const load = loadDailyPanelRef.current;
+    if (!load) {
+      setFocusedPanel({ date: "", panel: null, loading: false });
+      return;
+    }
+
+    const key = toDateKey(currentDate);
+    const adopt = (panel: DailyPanelResponseDto | null) => {
+      setFocusedPanel({ date: key, panel, loading: false });
+      if (panel) setPendingPanelists(panel.panelists.map(dayPanelistToPending));
+    };
+
+    const cached = dayPanelsRef.current.get(key);
+    if (cached !== undefined) {
+      adopt(cached);
+      return;
+    }
+
+    let cancelled = false;
+    setFocusedPanel({ date: key, panel: null, loading: true });
+    void (async () => {
+      let panel: DailyPanelResponseDto | null;
+      try {
+        panel = (await load(key)) ?? null;
+      } catch {
+        panel = null;
+      }
+      dayPanelsRef.current.set(key, panel);
+      if (!cancelled) adopt(panel);
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the day, not the Date object; callbacks come from refs.
+  }, [panelDateKey]);
+
+  const handleSaveDayPanel = async () => {
+    if (!onSaveDailyPanel || !pendingPanelValid) return;
+    const key = panelDateKey;
+    try {
+      await onSaveDailyPanel({
+        date: key,
+        assignedBy: scheduledBy,
+        panelists: pendingPanelists.map((p) => ({
+          panelistId: p.id,
+          panelistType: toServerPanelistType(p.type),
+          role: p.panelRole,
+        })),
+      });
+      // Reflect the save immediately so the rail flips to "Saved" without
+      // waiting on the push round-trip; the labels come from the rail's own
+      // panelist pool, so they are already display names.
+      const saved: DailyPanelResponseDto = {
+        date: key,
+        panelists: pendingPanelists.map((p) => ({
+          panelistId: p.id,
+          panelistType: toServerPanelistType(p.type),
+          role: p.panelRole,
+          panelistName: p.label,
+        })),
+      };
+      dayPanelsRef.current.set(key, saved);
+      setFocusedPanel({ date: key, panel: saved, loading: false });
+      showToast({
+        title: "Panel saved for this day",
+        description: `${formatPanelDate(key)} — defenses already booked on that date now use it.`,
+        type: "success",
+      });
+    } catch (err) {
+      showToast({
+        title: "Could not save the day panel",
+        description: getApiErrorMessage(
+          err,
+          "The panel needs at least 3 panelists, no duplicates, and exactly one Panel Chairperson.",
+        ),
+        type: "error",
+      });
+    }
+  };
+
+  const handleClearDayPanel = async () => {
+    if (!onClearDailyPanel || !savedPanel) return;
+    const key = panelDateKey;
+    try {
+      await onClearDailyPanel(key);
+      dayPanelsRef.current.set(key, null);
+      setFocusedPanel({ date: key, panel: null, loading: false });
+      showToast({
+        title: "Day panel cleared",
+        description: "Defenses already booked on that date keep their panel.",
+        type: "success",
+      });
+    } catch (err) {
+      showToast({
+        title: "Could not clear the day panel",
+        description: getApiErrorMessage(err, "Please try again later."),
+        type: "error",
+      });
+    }
+  };
+
+  /** The panel a drop on `dateKey` books with: the rail for the focused day,
+   *  otherwise that date's saved day panel (falling back to the rail when the
+   *  date has none). */
+  const resolveDropPanelists = async (
+    dateKey: string,
+  ): Promise<PendingPanelist[]> => {
+    if (dateKey === panelDateKey) return pendingPanelists;
+    const load = loadDailyPanelRef.current;
+    if (!load) return pendingPanelists;
+
+    let panel = dayPanelsRef.current.get(dateKey);
+    if (panel === undefined) {
+      try {
+        panel = (await load(dateKey)) ?? null;
+      } catch {
+        panel = null;
+      }
+      dayPanelsRef.current.set(dateKey, panel);
+    }
+    return panel ? panel.panelists.map(dayPanelistToPending) : pendingPanelists;
+  };
 
   // ── Rooms (data rooms first, then the canonical venue list) ───────────────
   const availableRooms = useMemo(() => {
@@ -562,6 +780,9 @@ export function ScheduleCalendar({
       return;
     }
 
+    // The target date's saved day panel wins over the rail's selection.
+    const dropPanelists = await resolveDropPanelists(dateKey);
+
     const dto: CreateScheduleDto = {
       scheduledBy,
       groupId: group.groupId,
@@ -569,7 +790,7 @@ export function ScheduleCalendar({
       startTime: minutesToTime(startMin),
       endingTime: minutesToTime(startMin + DEFAULT_DROP_DURATION_MIN),
       roomVenue: effectiveRoom,
-      panelists: pendingPanelists.map((p) => ({
+      panelists: dropPanelists.map((p) => ({
         panelistId: p.id,
         panelistType: toServerPanelistType(p.type),
         role: p.panelRole,
@@ -618,6 +839,11 @@ export function ScheduleCalendar({
           panelistPool={panelistPool}
           panelists={pendingPanelists}
           onPanelistsChange={setPendingPanelists}
+          panelDateLabel={formatPanelDate(panelDateKey)}
+          dailyPanelState={dailyPanelState}
+          onSavePanel={() => void handleSaveDayPanel()}
+          onClearPanel={() => void handleClearDayPanel()}
+          canSavePanel={pendingPanelValid}
         />
       )}
 

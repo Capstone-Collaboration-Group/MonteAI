@@ -19,6 +19,7 @@ namespace server.Data
         public DbSet<Review> Reviews { get; set; }
         public DbSet<Schedule> Schedules { get; set; }
         public DbSet<PanelistSchedule> PanelistSchedules { get; set; }
+        public DbSet<DailyPanel> DailyPanels { get; set; }
         public DbSet<ChatSession> ChatSessions { get; set; }
 
         public DbSet<Announcement> Announcements { get; set; }
@@ -342,6 +343,34 @@ namespace server.Data
                   entity.Property(e => e.CreatedAt)
                         .HasDefaultValueSql("GETUTCDATE()");
 
+            });
+
+            // Day-level defense panel — one row per panelist per date. No FK:
+            // a day panel outlives the defenses it seeds.
+            modelBuilder.Entity<DailyPanel>(entity =>
+            {
+                  entity.ToTable("DailyPanels");
+
+                  entity.HasKey(e => new { e.Date, e.PanelistId });
+
+                  entity.Property(e => e.PanelistId)
+                        .HasMaxLength(128)
+                        .IsRequired();
+
+                  entity.Property(e => e.PanelistType)
+                        .HasConversion<string>()
+                        .HasMaxLength(20)
+                        .IsRequired();
+
+                  entity.Property(e => e.Role)
+                        .HasMaxLength(50);
+
+                  entity.Property(e => e.AssignedBy)
+                        .HasMaxLength(128)
+                        .IsRequired();
+
+                  entity.Property(e => e.CreatedAt)
+                        .HasDefaultValueSql("GETUTCDATE()");
             });
 
             modelBuilder.Entity<ChatSession>(entity =>

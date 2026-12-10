@@ -96,3 +96,32 @@ export interface ScheduleResponseDto {
   additionalInformation?: string;
   panelists: PanelistScheduleResponseDto[];
 }
+
+// ─── Day panel: the defense panel assigned to a whole date ──────────────────
+// Saved once per date from the pending rail; it becomes the default every
+// drop on that date uses, and saving it also replaces the panelists on the
+// defenses already booked that day (per-defense edits stick until it is
+// saved again).
+
+/** One member of a day's panel, as the server returns it. */
+export interface DailyPanelistDto {
+  panelistId: string;
+  panelistType: PanelistType;
+  /** "Panel Chairperson" / "Panel Member" / "Capstone Adviser"; null on legacy rows. */
+  role?: string | null;
+  /** Display name resolved server-side; empty when the id is unknown. */
+  panelistName?: string;
+}
+
+/** The panel saved for a date. The API returns `null` when none exists. */
+export interface DailyPanelResponseDto {
+  date: string;
+  panelists: DailyPanelistDto[];
+}
+
+export interface UpsertDailyPanelDto {
+  date: string;
+  panelists: CreatePanelistEntryDto[];
+  /** Uid recorded as the panel's assigner. */
+  assignedBy?: string;
+}

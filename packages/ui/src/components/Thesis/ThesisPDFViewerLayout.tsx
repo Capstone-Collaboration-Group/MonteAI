@@ -9,6 +9,7 @@ import type {
   ThesisResponseDto,
   PanelistCandidate,
   CreateScheduleDto,
+  DailyPanelResponseDto,
 } from "@monteai/types";
 import { Spinner } from "../common/Spinner";
 import { ConfirmDialog } from "../common";
@@ -84,6 +85,11 @@ interface ThesisPDFViewerLayoutProps {
   panelistPool?: PanelistCandidate[];
   scheduledBy?: string;
   onConfirmSchedule?: (data: CreateScheduleDto) => void | Promise<unknown>;
+  /**
+   * Loads a date's saved day panel so the schedule modal can prefill its
+   * panelists. Omitted where day panels aren't available.
+   */
+  onLoadDailyPanel?: (date: string) => Promise<DailyPanelResponseDto | null>;
   /** Hides the "Schedule For Defense" action — the web passes false for
    *  ProgramHead (schedule editing is desktop-only there). */
   canSchedule?: boolean;
@@ -134,6 +140,7 @@ export function ThesisPDFViewerLayout({
   panelistPool,
   scheduledBy,
   onConfirmSchedule,
+  onLoadDailyPanel,
   canSchedule = true
 }: ThesisPDFViewerLayoutProps) {
   const [currentPage, setCurrentPage] = useState(1);
@@ -449,6 +456,7 @@ export function ThesisPDFViewerLayout({
     section: thesis.uploadedById,   // closest available field — swap if you have a better one
   }}
   panelistPool={panelistPool ?? []}
+  onLoadDailyPanel={onLoadDailyPanel}
   onConfirm={(payload) => onConfirmSchedule?.(payload)}
 />
       )}
