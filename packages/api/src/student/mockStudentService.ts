@@ -6,6 +6,7 @@ import type {
   CreateStudentDto,
   UpdateStudentDto,
 } from "@monteai/types";
+import { matchesStudentLookup } from "@monteai/utils";
 
 function delay(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -126,12 +127,22 @@ export const mockStudentService: StudentService = {
       list = list.filter((s) => s.program?.trim().toLowerCase() === program);
     }
 
-    const search = params?.search?.trim().toLowerCase();
+    const search = params?.search?.trim() ?? "";
+
+    // Exact mode never browses: no query means no results, and a partial
+    // name or student number is not enough to reveal a classmate.
+    if (params?.exact) {
+      if (!search) return [];
+      list = list.filter((s) => matchesStudentLookup(s, search));
+      return list;
+    }
+
     if (search) {
+      const query = search.toLowerCase();
       list = list.filter((s) => {
         const fullName = `${s.firstName} ${s.middleInitial ?? ''} ${s.lastName} ${s.suffix ?? ''}`
           .toLowerCase();
-        return fullName.includes(search) || s.studentNumber.toLowerCase().includes(search);
+        return fullName.includes(query) || s.studentNumber.toLowerCase().includes(query);
       });
     }
 
