@@ -75,7 +75,11 @@ namespace server.Services.AI
                 "Foundry agent {Agent}: completed ({In}/{Out} tokens, {Chars} chars)",
                 agentName, inputTokens, outputTokens, text.Length);
 
-            return new LlmCompletion(text, inputTokens, outputTokens);
+            if (response.Status == ResponseStatus.Failed)
+                throw new InvalidOperationException("The model could not complete the response.");
+
+            return new LlmCompletion(text, inputTokens, outputTokens,
+                IsIncomplete: response.Status == ResponseStatus.Incomplete);
         }
 
         public async IAsyncEnumerable<string> StreamDeltas(
@@ -89,14 +93,28 @@ namespace server.Services.AI
             // NOTE: not awaited — CreateResponseStreamingAsync returns the
             // collection itself; enumeration performs the request.
             var updates = client.CreateResponseStreamingAsync(options, cancellationToken);
+            var hasText = false;
             await foreach (var update in updates)
             {
                 switch (update)
                 {
                     case StreamingResponseOutputTextDeltaUpdate delta
                         when !string.IsNullOrEmpty(delta.Delta):
+                        hasText |= !string.IsNullOrWhiteSpace(delta.Delta);
                         yield return delta.Delta;
                         break;
+
+                    case StreamingResponseCompletedUpdate:
+                        yield break;
+
+                    case StreamingResponseIncompleteUpdate:
+                        // A provider output limit is not a deployment outage. With
+                        // no text, let the caller try its bounded fallback instead.
+                        if (!hasText) yield break;
+                        throw new InvalidOperationException("The model ended the response before completing it.");
+
+                    case StreamingResponseFailedUpdate:
+                        throw new InvalidOperationException("The model could not complete the stream.");
 
                     case StreamingResponseErrorUpdate error:
                         // Surfaced as an exception so the caller's stall/drop
@@ -105,6 +123,9 @@ namespace server.Services.AI
                             $"Foundry agent '{agentName}' stream error: {error.Message}");
                 }
             }
+
+            if (hasText)
+                throw new InvalidOperationException("The model stream ended without a completion event.");
         }
 
         // ────────────────────────── helpers ──────────────────────────

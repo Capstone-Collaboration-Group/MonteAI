@@ -100,7 +100,9 @@ namespace server.Mappings
             CreateMap<ChatMessage, ChatMessageResponseDto>()
                 .ForMember(dest => dest.Sources, opt => opt.MapFrom(src => DeserializeSources(src.SourcesJson)));
             CreateMap<CreateChatMessageDto, ChatMessage>()
-                .ForMember(dest => dest.SourcesJson, opt => opt.Ignore());
+                .ForMember(dest => dest.SourcesJson, opt => opt.Ignore())
+                .ForMember(dest => dest.ReplyStatus, opt => opt.Ignore())
+                .ForMember(dest => dest.Action, opt => opt.Ignore());
 
             //  PanelistSchedule
             CreateMap<PanelistSchedule, PanelistScheduleResponseDto>()

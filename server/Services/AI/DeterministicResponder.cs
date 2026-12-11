@@ -52,14 +52,45 @@ namespace server.Services.AI
         /// retrieval found nothing usable — the caller should run the agent.
         /// </summary>
         Task<DeterministicAnswer?> TryAnswerAsync(string query, CancellationToken cancellationToken);
+
+        Task<DeterministicAnswer> AnswerLiteratureReviewAsync(string query, CancellationToken cancellationToken);
     }
 
     public sealed class DeterministicResponder : IDeterministicResponder
     {
         private readonly IPineconeService _pineconeService;
         private readonly IThesisMetadataResolver _metadataResolver;
+        private readonly IAgentToolbox _toolbox;
+        private readonly IApaCitationFormatter _citationFormatter;
         private readonly MonteAiAgentConfig _config;
         private readonly ILogger<DeterministicResponder> _logger;
+
+        internal const string NoRelevantThesesText =
+            "No relevant theses were found in the repository for this topic. Please try a different topic or different keywords.";
+
+        private static readonly Regex QuotedThesisPattern = new(
+            "\\b(?:thesis|study|paper|work)(?:\\s+(?:titled|called|named))?\\s+[\"“](?<title>[^\"”]+)[\"”]",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static readonly Regex NamedThesisPattern = new(
+            @"\b(?:thesis|study|paper|work)\s+(?:titled|called|named)\s+(?<title>.+)$",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static readonly Regex CitationRequestPattern = new(
+            @"^(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?(?:cite\b|(?:give|provide|format|show|generate|create|what\s+is)\b.{0,40}\bAPA(?:\s+7(?:th)?)?\s+(?:citation|reference)\b)",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static readonly Regex CitationTopicPattern = new(
+            @"\b(?:thesis|study|paper)\s+(?:about|on|regarding)\s+(?<subject>.+)$",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static readonly Regex OutlineTopicPattern = new(
+            @"\b(?:on|about|regarding|topic\s+is)\s+(?<subject>[^?]+)[?.!]*$",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static readonly Regex AbstractDetailPattern = new(
+            @"\b(?:abstract|findings|conclude[ds]?|conclusions?|methodology|results)\b",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         // "who authored/wrote X" / "who is the author of X"
         private static readonly Regex WhoAuthoredPattern = new(
@@ -88,20 +119,21 @@ namespace server.Services.AI
         // topics contain legitimately) is a second question, not part of the
         // subject. A "?" already truncates in CleanSubject before this runs.
         private static readonly Regex CompoundTailPattern = new(
-            @",\s*(?:and\s+|then\s+)?(?:what|when|how|why|who|which|is|was|are|were|did|does|do|can|could|please)\b.*$",
+            @",\s*(?:and\s+|then\s+)?(?:what|when|how|why|who|which|is|was|are|were|did|does|do|can|could|please|give|tell|list|show|cite|summarize|provide)\b.*$",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
-
-        /// <summary>Publication years in theses predate e-paper workflows; anything before 1990 is treated as a misparse.</summary>
-        private const int MinPlausibleYear = 1990;
 
         public DeterministicResponder(
             IPineconeService pineconeService,
             IThesisMetadataResolver metadataResolver,
+            IAgentToolbox toolbox,
+            IApaCitationFormatter citationFormatter,
             IOptions<MonteAiAgentConfig> config,
             ILogger<DeterministicResponder> logger)
         {
             _pineconeService = pineconeService;
             _metadataResolver = metadataResolver;
+            _toolbox = toolbox;
+            _citationFormatter = citationFormatter;
             _config = config.Value;
             _logger = logger;
         }
@@ -111,11 +143,34 @@ namespace server.Services.AI
             var trimmed = query.Trim();
             if (trimmed.Length == 0) return null;
 
-            // Order matters: year questions can contain "studies about"-shaped
-            // subjects, and author questions are the most specific lookup.
-            if (YearPattern.Match(trimmed) is { Success: true } yearMatch)
+            // Specific-title and citation lookups never fall back to a topic
+            // neighbour, even when the optional retrieval fast path is off.
+            var yearMatch = YearPattern.Match(trimmed);
+            var citation = CitationRequestPattern.IsMatch(trimmed);
+            var quoted = QuotedThesisPattern.Match(trimmed);
+            if (quoted.Success)
             {
-                return await AnswerYearAsync(yearMatch.Groups["subject"].Value.Trim(), cancellationToken);
+                return await AnswerTitleAsync(quoted.Groups["title"].Value.Trim(), citation,
+                    AbstractDetailPattern.IsMatch(trimmed.Remove(quoted.Index, quoted.Length)), cancellationToken);
+            }
+
+            var named = NamedThesisPattern.Match(yearMatch.Success ? yearMatch.Groups["subject"].Value : trimmed);
+            if (named.Success)
+            {
+                var title = CleanSubject(named.Groups["title"].Value);
+                return await AnswerTitleAsync(title, citation, AbstractDetailPattern.IsMatch(trimmed), cancellationToken);
+            }
+
+            if (citation)
+                return await AnswerCitationByTopicAsync(trimmed, cancellationToken);
+
+            if (!_config.DeterministicFastPathEnabled) return null;
+
+            if (yearMatch.Success)
+            {
+                var subject = CleanSubject(yearMatch.Groups["subject"].Value);
+                if (subject.Length >= 3)
+                    return await AnswerTitleAsync(subject, false, false, cancellationToken);
             }
 
             if (WhoAuthoredPattern.Match(trimmed) is { Success: true } whoMatch)
@@ -138,6 +193,94 @@ namespace server.Services.AI
         }
 
         // ────────────────────── per-pattern answers ──────────────────────
+
+        private async Task<DeterministicAnswer> AnswerTitleAsync(string title, bool cite, bool includeAbstract, CancellationToken ct)
+        {
+            if (string.IsNullOrWhiteSpace(title)) return new("Please provide the thesis's exact catalog title.", []);
+            var records = await _toolbox.FindIndexedByTitleAsync(title, ct);
+            if (records.Count == 0) return NotFoundAnswer(title);
+            if (records.Count > 1) return new($"More than one indexed thesis is titled \"{title}\". Please specify the record by its author or publication year.", []);
+
+            var source = records[0];
+            if (cite) return CitationAnswer(source);
+
+            var answer = new StringBuilder(SingleThesisAnswer(source).Answer);
+            if (includeAbstract)
+            {
+                var excerpt = ShortExcerpt(source.FullExcerpt ?? source.Snippet);
+                answer.Append("\n\nI can only verify details in the catalog abstract, not the full thesis. ");
+                if (excerpt is null) answer.Append("No abstract excerpt is available for this record.");
+                else answer.Append("Abstract excerpt: \"").Append(excerpt).Append("\" [Source 1]");
+            }
+            return new(answer.ToString(), [source]);
+        }
+
+        private async Task<DeterministicAnswer> AnswerCitationByTopicAsync(string query, CancellationToken ct)
+        {
+            var match = CitationTopicPattern.Match(query);
+            var topic = match.Success ? TopicQuery.FromSubject(match.Groups["subject"].Value) : null;
+            if (topic is null) return new("Which thesis should I cite? Give me its exact catalog title or ask for a citation for a thesis on a specific topic.", []);
+
+            var candidates = (await RetrieveDedupedAsync(topic.Subject, 12, ct))
+                .Where(s => s.ThesisId != null && s.Title != null && topic.HasTopicEvidence(s))
+                .DistinctBy(s => s.ThesisId)
+                .Take(2)
+                .ToList();
+            if (candidates.Count == 0) return new(NoRelevantThesesText, []);
+            if (candidates.Count > 1)
+            {
+                var titles = string.Join("\n", candidates.Select((s, i) => $"{i + 1}. {s.Title} [Source {i + 1}]"));
+                return new($"I found multiple theses on this topic. Ask me to cite one by its exact title:\n\n{titles}", candidates);
+            }
+
+            // Re-read the record instead of formatting dates that may have come
+            // from an older vector or from a fallback submission timestamp.
+            var canonical = (await _toolbox.FindIndexedByTitleAsync(candidates[0].Title!, ct))
+                .FirstOrDefault(s => string.Equals(s.ThesisId, candidates[0].ThesisId, StringComparison.OrdinalIgnoreCase));
+            return canonical is null ? new(NoRelevantThesesText, []) : CitationAnswer(canonical);
+        }
+
+        private DeterministicAnswer CitationAnswer(ChatSourceDto source) =>
+            new($"APA 7 reference:\n\n{_citationFormatter.FormatApa7(source)}\n\n[Source 1]", [source]);
+
+        public async Task<DeterministicAnswer> AnswerLiteratureReviewAsync(string query, CancellationToken ct)
+        {
+            var match = OutlineTopicPattern.Match(query);
+            var topic = match.Success ? TopicQuery.FromSubject(match.Groups["subject"].Value) : null;
+            if (topic is null)
+                return new("I can help you outline Chapter 2 and compare cited studies, but I won't write the submission-ready chapter for you. What's your research topic?", []);
+
+            var sources = (await RetrieveDedupedAsync(topic.Subject, 12, ct))
+                .Where(topic.HasTopicEvidence)
+                .DistinctBy(s => s.ThesisId ?? s.Title)
+                .Take(Math.Clamp(_config.MaxSources, 1, 3))
+                .ToList();
+
+            var answer = new StringBuilder("I can help you plan Chapter 2 and gather cited reading notes. Write the final review in your own words.\n\n")
+                .Append("1. Define the scope. Explain which aspects of ").Append(topic.Subject).Append(" your review will cover.\n")
+                .Append("2. Review related studies. Group them by theme instead of listing one summary after another.\n");
+            for (var i = 0; i < sources.Count; i++)
+            {
+                var source = sources[i];
+                answer.Append("   - ").Append(source.Title ?? "Untitled thesis").Append(" [Source ").Append(i + 1).Append(']');
+                var excerpt = ShortExcerpt(source.FullExcerpt ?? source.Snippet, 180);
+                if (excerpt is not null) answer.Append(" — Abstract excerpt: \"").Append(excerpt).Append('"');
+                answer.AppendLine();
+            }
+            if (sources.Count == 0) answer.AppendLine("   No matching repository abstracts were found; try a related term or a specific title.");
+            answer.Append("3. Compare the evidence. Note each study's method, findings, and limitations. Check the thesis itself for details not stated in its abstract.\n")
+                .Append("4. Identify a gap. Explain what the studies leave open and how your own research will address it.");
+            return new(answer.ToString(), sources);
+        }
+
+        private static string? ShortExcerpt(string? text, int maxLength = 300)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return null;
+            var firstLine = text.Trim().ReplaceLineEndings(" ");
+            var sentence = Regex.Match(firstLine, @"[.!?](?=\s|$)");
+            if (sentence.Success) firstLine = firstLine[..(sentence.Index + 1)];
+            return firstLine.Length > maxLength ? firstLine[..maxLength].TrimEnd() + "…" : firstLine;
+        }
 
         private async Task<DeterministicAnswer?> AnswerTopicListAsync(TopicQuery topic, CancellationToken ct)
         {
@@ -190,32 +333,20 @@ namespace server.Services.AI
             var explicitTitle = TryExtractExplicitTitle(cleaned, out var requestedTitle);
             var lookup = explicitTitle ? requestedTitle! : cleaned;
 
+            if (explicitTitle) return await AnswerTitleAsync(lookup, false, false, ct);
+            if (!viaStudiesBy)
+            {
+                var records = await _toolbox.FindIndexedByTitleAsync(cleaned, ct);
+                if (records.Count == 1) return SingleThesisAnswer(records[0]);
+                if (records.Count > 1) return new($"More than one indexed thesis is titled \"{cleaned}\". Please specify the record by its author or publication year.", []);
+            }
+
             // For "studies by X" the subject IS the author; for "who authored X"
             // it may be a title OR a name — semantic search handles both (the
             // validated planner recipe puts author names inside the query too).
             var sources = await RetrieveDedupedAsync(lookup, topK: 12, ct);
 
-            if (explicitTitle)
-            {
-                var exact = sources.FirstOrDefault(s => IsTitleMatch(requestedTitle!, s.Title));
-                if (exact is null)
-                {
-                    _logger.LogInformation(
-                        "Deterministic exact-title lookup found no match for '{Title}'",
-                        requestedTitle);
-                    return NotFoundAnswer(requestedTitle!);
-                }
-                return SingleThesisAnswer(exact);
-            }
-
             if (sources.Count == 0) return null;
-
-            // The subject may itself be a thesis title even without the
-            // titled/called/named marker ("who authored <title>") — an exact
-            // title match outranks author matching and pins the answer to ONE
-            // study instead of a "closest matches by topic" list.
-            var titleMatch = sources.FirstOrDefault(s => IsTitleMatch(cleaned, s.Title));
-            if (titleMatch is not null) return SingleThesisAnswer(titleMatch);
 
             var surname = ExtractSignificantNameTokens(cleaned);
 
@@ -256,54 +387,7 @@ namespace server.Services.AI
             return new DeterministicAnswer(sb.ToString(), authorMatches);
         }
 
-        private async Task<DeterministicAnswer?> AnswerYearAsync(string subject, CancellationToken ct)
-        {
-            var cleaned = CleanSubject(subject);
-            if (cleaned.Length < 3) return null;
-
-            var explicitTitle = TryExtractExplicitTitle(cleaned, out var requestedTitle);
-            var lookup = explicitTitle ? requestedTitle! : cleaned;
-
-            var sources = await RetrieveDedupedAsync(lookup, topK: 8, ct);
-            if (sources.Count == 0)
-            {
-                return explicitTitle ? NotFoundAnswer(requestedTitle!) : null;
-            }
-
-            // An explicit (or title-shaped) subject must answer from THAT
-            // thesis — a neighbouring study's year is simply wrong.
-            ChatSourceDto? withYear;
-            if (explicitTitle)
-            {
-                var exact = sources.FirstOrDefault(s => IsTitleMatch(requestedTitle!, s.Title));
-                if (exact is null) return NotFoundAnswer(requestedTitle!);
-                withYear = HasPlausibleYear(exact) ? exact : null;
-            }
-            else
-            {
-                withYear = sources.FirstOrDefault(s => IsTitleMatch(cleaned, s.Title) && HasPlausibleYear(s))
-                           ?? sources.FirstOrDefault(HasPlausibleYear);
-            }
-
-            if (withYear is null) return null;
-
-            var sb = new StringBuilder();
-            sb.Append("**").Append(withYear.Title ?? cleaned).Append("**")
-              .Append(" was published in **").Append(withYear.PublicationYear).Append("**");
-            if (!string.IsNullOrWhiteSpace(withYear.Authors))
-            {
-                sb.Append(" by ").Append(withYear.Authors);
-            }
-            sb.Append(". [Source 1]");
-
-            return new DeterministicAnswer(sb.ToString(), [withYear]);
-        }
-
         // ────────────────────── shared helpers ──────────────────────
-
-        /// <summary>True when the source carries a parseable, plausible publication year.</summary>
-        private static bool HasPlausibleYear(ChatSourceDto source) =>
-            int.TryParse(source.PublicationYear, out var year) && year >= MinPlausibleYear;
 
         /// <summary>
         /// Strips compound-question tails from a captured subject: everything
@@ -337,29 +421,6 @@ namespace server.Services.AI
             return false;
         }
 
-        /// <summary>
-        /// Case/punctuation-insensitive title comparison: exact normalized
-        /// equality, or one title containing the other ("Effects of Modular
-        /// Learning" vs the full submitted title). Substring containment is a
-        /// safe signal here because both sides are full thesis titles.
-        /// </summary>
-        private static bool IsTitleMatch(string requested, string? candidate)
-        {
-            if (string.IsNullOrWhiteSpace(candidate)) return false;
-
-            var a = NormalizeTitle(requested);
-            var b = NormalizeTitle(candidate);
-            if (a.Length < 4 || b.Length < 4) return false;
-            if (string.Equals(a, b, StringComparison.Ordinal)) return true;
-
-            return (a.Length >= 8 && b.Contains(a, StringComparison.Ordinal)) ||
-                   (b.Length >= 8 && a.Contains(b, StringComparison.Ordinal));
-        }
-
-        /// <summary>Lowercased, punctuation-free, whitespace-collapsed title key.</summary>
-        private static string NormalizeTitle(string text) =>
-            Regex.Replace(text.ToLowerInvariant(), @"[^\p{L}\p{N}]+", " ").Trim();
-
         /// <summary>Answer for an explicitly requested thesis that does not exist — EMPTY sources so the panel is cleared instead of showing neighbours.</summary>
         private static DeterministicAnswer NotFoundAnswer(string requested) => new(
             $"I couldn't find a thesis titled \"{requested}\" in the repository. " +
@@ -371,10 +432,10 @@ namespace server.Services.AI
         private static DeterministicAnswer SingleThesisAnswer(ChatSourceDto source)
         {
             var sb = new StringBuilder();
-            sb.Append("**").Append(source.Title ?? "Untitled").Append("**");
-            if (!string.IsNullOrWhiteSpace(source.Authors)) sb.Append(" — ").Append(source.Authors);
-            if (!string.IsNullOrWhiteSpace(source.PublicationYear)) sb.Append(" (").Append(source.PublicationYear).Append(')');
-            sb.Append(". [Source 1]");
+            sb.Append(source.Title ?? "Untitled thesis")
+                .Append("\nAuthors: ").Append(source.Authors ?? "Not recorded")
+                .Append("\nPublication year: ").Append(source.PublicationYear ?? "Not recorded")
+                .Append(" [Source 1]");
             return new DeterministicAnswer(sb.ToString(), [source]);
         }
 

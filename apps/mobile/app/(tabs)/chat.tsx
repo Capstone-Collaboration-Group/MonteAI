@@ -28,6 +28,7 @@ import { ChatStreamAbortedError, normalizeQuerySuggestions, TOP_QUERY_LIMIT } fr
 import { useAuthSession } from '@/contexts/AuthSessionContext';
 import type {
   ApaCitationDto,
+  ChatMessageResponseDto,
   ChatSessionResponseDto,
   ChatSourceDto,
 } from '@monteai/types';
@@ -40,6 +41,8 @@ interface Message {
   sources?: ChatSourceDto[] | null;
   /** True when the user cancelled this assistant message mid-stream (renders a "Stopped" chip). */
   stopped?: boolean;
+  incomplete?: boolean;
+  action?: ChatMessageResponseDto['action'];
 }
 
 /** Hard cap on user input length (enforced on the TextInput and defensively in handleSend). */
@@ -61,8 +64,16 @@ const DEFAULT_SUGGESTIONS = [
 /** Follow-up sent by the "Expand" button — the agent blends context into it. */
 const EXPAND_PROMPT = 'Expand your previous answer with more detail and examples.';
 
-function toMessage(role: string, text: string, id: string, sources?: ChatSourceDto[] | null): Message {
-  return { id, role: role === 'user' ? 'user' : 'ai', text, sources };
+function toMessage(message: ChatMessageResponseDto): Message {
+  const { id, content, sources, replyStatus, action } = message;
+  const role = message.role === 'user' ? 'user' : 'ai';
+  const emptyReply = role === 'ai' && !content.trim();
+  return {
+    id, role, text: emptyReply ? 'No answer was generated.' : content,
+    sources: emptyReply ? null : sources,
+    incomplete: emptyReply || replyStatus === 'incomplete',
+    action: emptyReply ? null : action,
+  };
 }
 
 // Chat sources persisted while Pinecone metadata was read through
@@ -242,7 +253,7 @@ export default function ChatScreen() {
         // chronologically and the latest message is scrolled into view.
         setMessages(
           s.messages
-            .map((m) => toMessage(m.role, m.content, m.id, m.sources))
+            .map(toMessage)
             .reverse()
         );
         // Mood from the newest assistant answer already in the conversation.
@@ -303,7 +314,7 @@ export default function ChatScreen() {
     abortRef.current = controller;
 
     // Optimistic user bubble + a streaming AI draft that fills in as
-    // status/delta/source SSE events arrive.
+    // status and text events arrive; use only the saved reply's citations.
     const draftId = `a-${Date.now()}`;
     setMessages((prev) => [
       ...prev,
@@ -345,9 +356,6 @@ export default function ChatScreen() {
             patchDraft({ status: message });
             if (!sawDelta) setAvatarActivity('thinking');
           },
-          onSources: (sources) => {
-            patchDraft({ sources });
-          },
           onDelta: (fragment) => {
             streamedContent += fragment;
             setAvatarEmotion(getAvatarEmotion(streamedContent));
@@ -363,7 +371,7 @@ export default function ChatScreen() {
       // Swap the draft for the persisted assistant message (final content,
       // sources, real id) so it matches what history reload will show.
       setMessages((prev) =>
-        prev.map((m) => (m.id === draftId ? toMessage(res.role, res.content, res.id, res.sources) : m))
+        prev.map((m) => (m.id === draftId ? toMessage(res) : m))
       );
       setAvatarEmotion(getAvatarEmotion(res.content));
       // Once the response is back, silently refresh the session list so a
@@ -377,7 +385,7 @@ export default function ChatScreen() {
         setMessages((prev) =>
           prev.map((m) =>
             m.id === draftId
-              ? { ...m, status: undefined, text: m.text.trimEnd(), stopped: true }
+              ? { ...m, status: undefined, text: m.text.trim() || 'Generation stopped before an answer was available.', stopped: true }
               : m
           )
         );
@@ -682,10 +690,10 @@ export default function ChatScreen() {
                     <Text style={[s.bubbleText, { color: msg.role === 'user' ? onPrimary : heading }]}>
                       {msg.text}
                     </Text>
-                    {msg.stopped ? (
+                    {msg.stopped || msg.incomplete ? (
                       <View style={s.stoppedRow}>
                         <MaterialIcons name="stop-circle" size={12} color={body} />
-                        <Text style={[s.stoppedText, { color: body }]}>Stopped</Text>
+                        <Text style={[s.stoppedText, { color: body }]}>{msg.stopped ? 'Stopped' : 'Incomplete answer'}</Text>
                       </View>
                     ) : null}
                     {msg.role === 'user' && !sending ? (
@@ -695,11 +703,16 @@ export default function ChatScreen() {
                           onPress={() => void dispatchMessage(msg.text)}
                           disabled={sending}
                           accessibilityRole="button"
-                          accessibilityLabel="Retry sending this message">
+                          accessibilityLabel="Ask this question again as a new message">
                           <MaterialIcons name="replay" size={14} color={onPrimary} style={s.actionIcon} />
-                          <Text style={[s.actionText, { color: onPrimary }]}>Retry</Text>
+                          <Text style={[s.actionText, { color: onPrimary }]}>Ask again</Text>
                         </Pressable>
                       </View>
+                    ) : null}
+                    {msg.role === 'ai' && msg.action === 'openCatalog' ? (
+                      <Pressable accessibilityRole="link" onPress={() => router.push('/(tabs)/library')} style={s.sourceRow}>
+                        <Text style={[s.sourceText, { color: primary }]}>Open thesis catalog</Text>
+                      </Pressable>
                     ) : null}
                     {msg.role === 'ai' && msg.sources && msg.sources.length > 0 ? (
                       <View style={[s.sources, { borderTopColor: outline }]}>
@@ -746,7 +759,7 @@ export default function ChatScreen() {
                             <Text style={[s.actionText, { color: heading }]}>Cite</Text>
                           </Pressable>
                         ) : null}
-                        <Pressable
+                        {!msg.stopped && !msg.incomplete ? <Pressable
                           style={[s.actionBtn, { borderColor: outline }]}
                           onPress={() => void sendText(EXPAND_PROMPT)}
                           disabled={sending}
@@ -754,7 +767,7 @@ export default function ChatScreen() {
                           accessibilityLabel="Expand this answer">
                           <MaterialIcons name="unfold-more" size={14} color={heading} style={s.actionIcon} />
                           <Text style={[s.actionText, { color: heading }]}>Expand</Text>
-                        </Pressable>
+                        </Pressable> : null}
                       </View>
                     ) : null}
                   </View>

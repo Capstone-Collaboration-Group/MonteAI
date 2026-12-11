@@ -82,6 +82,10 @@ namespace server.Repositories.Interfaces
         /// embeddings tend to miss.
         /// </summary>
         Task<IReadOnlyList<Thesis>> SearchByKeywordAsync(string term, int limit, CancellationToken cancellationToken = default);
+
+        /// <summary>Exact, case-insensitive title lookup for indexed records. Two hits indicate ambiguity.</summary>
+        Task<IReadOnlyList<Thesis>> FindIndexedByTitleAsync(string title, CancellationToken cancellationToken = default);
+        Task<Thesis?> FindIndexedByIdAsync(Guid id, CancellationToken cancellationToken = default);
         Task<IReadOnlyList<Thesis>> SearchCatalogAsync(
             string term,
             int limit,
