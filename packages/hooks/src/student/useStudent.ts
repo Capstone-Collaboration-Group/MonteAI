@@ -29,11 +29,19 @@ export function useStudentDirectory(
   studentService?: StudentService,
   search?: string,
   program?: string,
+  exact = false,
 ) {
   return useQuery({
-    queryKey: [...studentKeys.all, "directory", search ?? "", program ?? ""],
-    queryFn: () => studentService!.getStudents({ search, program }),
-    enabled: !!studentService,
+    queryKey: [
+      ...studentKeys.all,
+      "directory",
+      search ?? "",
+      program ?? "",
+      exact ? "exact" : "browse",
+    ],
+    queryFn: () => studentService!.getStudents({ search, program, exact }),
+    // Exact mode is lookup-only: never fetch the directory with an empty query.
+    enabled: !!studentService && (!exact || !!search?.trim()),
     select: (data) => (Array.isArray(data) ? data : []),
   });
 }
