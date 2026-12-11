@@ -8,7 +8,7 @@ import type {
 } from "@monteai/types";
 import type { StudentService } from "@monteai/api";
 import { useStudentDirectory } from "@monteai/hooks";
-import { fullNameHelper } from "@monteai/utils";
+import { fullNameHelper, matchesStudentLookup } from "@monteai/utils";
 import { Button, Input } from "../../index";
 import { Badge, ConfirmDialog } from "../common";
 import { Drawer } from "../common/Drawer";
@@ -24,6 +24,11 @@ export interface ResearchGroupMembersPanelProps {
    * Program Heads and Admins may invite across programs.
    */
   leaderProgram?: string;
+  /**
+   * Students: reveal a classmate only after an exact full-name or
+   * student-number lookup. Staff keep the browsable directory.
+   */
+  exactSearch?: boolean;
   busy?: boolean;
   canManage?: boolean;
   /** Pending invitations for this group (leader view). */
@@ -41,6 +46,7 @@ export function ResearchGroupMembersPanel({
   group,
   studentService,
   leaderProgram,
+  exactSearch = false,
   busy = false,
   canManage = false,
   invitations = [],
@@ -68,6 +74,7 @@ export function ResearchGroupMembersPanel({
     open ? studentService : undefined,
     debounced,
     leaderProgram,
+    exactSearch,
   );
 
   const memberIds = useMemo(
@@ -87,9 +94,12 @@ export function ResearchGroupMembersPanel({
           !memberIds.has(student.id) &&
           !pendingIds.has(student.id) &&
           !student.researchGroup &&
-          student.position.toLowerCase() !== "leader",
+          student.position.toLowerCase() !== "leader" &&
+          // Defence in depth: the server also enforces exact mode for
+          // students, but never render a partial-match row.
+          (!exactSearch || matchesStudentLookup(student, debounced)),
       ),
-    [directory, memberIds, pendingIds],
+    [directory, memberIds, pendingIds, exactSearch, debounced],
   );
 
   // Invitee display names for the pending list (falls back to the raw id).
@@ -205,14 +215,20 @@ export function ResearchGroupMembersPanel({
               <ul className="divide-y divide-outline-variant rounded-xl border border-outline-variant">
                 {invitations.map((invitation) => {
                   const invitee = studentById.get(invitation.studentId);
-                  const displayName = invitee
-                    ? fullNameHelper(
-                        invitee.firstName,
-                        invitee.middleInitial,
-                        invitee.lastName,
-                        invitee.suffix,
-                      )
-                    : invitation.studentId;
+                  const displayName =
+                    invitation.studentName ||
+                    (invitee
+                      ? fullNameHelper(
+                          invitee.firstName,
+                          invitee.middleInitial,
+                          invitee.lastName,
+                          invitee.suffix,
+                        )
+                      : invitation.studentId);
+                  const displayNumber =
+                    invitation.studentNumber ||
+                    invitee?.studentNumber ||
+                    "Invitation pending";
                   return (
                     <li
                       key={invitation.id}
@@ -223,7 +239,7 @@ export function ResearchGroupMembersPanel({
                           {displayName}
                         </p>
                         <p className="text-xs text-on-surface-variant">
-                          {invitee?.studentNumber ?? "Invitation pending"}
+                          {displayNumber}
                         </p>
                       </div>
                       <Button
@@ -257,29 +273,42 @@ export function ResearchGroupMembersPanel({
               ) : (
                 <>
                   <p className="text-xs text-on-surface-variant">
-                    {leaderProgram
-                      ? `Search among students in ${leaderProgram} by name or student number.`
-                      : "Search by full name or student number."}
+                    {exactSearch
+                      ? "Enter a classmate's exact full name or student number. Classmates are only revealed when you look them up."
+                      : leaderProgram
+                        ? `Search among students in ${leaderProgram} by name or student number.`
+                        : "Search by full name or student number."}
                   </p>
                   <div className="relative">
                     <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-on-surface-variant" />
                     <Input
                       className="border-outline/30 pl-9 focus:border-primary focus:ring-primary/20"
-                      placeholder="Search name or student number..."
+                      placeholder={
+                        exactSearch
+                          ? "Enter exact full name or student number"
+                          : "Search name or student number..."
+                      }
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
                       aria-label="Search students to invite"
                     />
                   </div>
 
-                  {isFetching && directory.length === 0 ? (
+                  {exactSearch && !debounced ? (
+                    <p className="rounded-xl border border-outline-variant bg-surface-container-low p-4 text-sm text-on-surface-variant">
+                      Enter the student&apos;s exact full name or student number
+                      to find a classmate.
+                    </p>
+                  ) : isFetching && directory.length === 0 ? (
                     <p className="text-sm text-on-surface-variant">
                       Searching…
                     </p>
                   ) : invitable.length === 0 ? (
                     <p className="text-sm text-on-surface-variant">
                       {debounced
-                        ? "No matching students found."
+                        ? exactSearch
+                          ? "No available classmate matches that exact full name or student number."
+                          : "No matching students found."
                         : "No other students are available to invite."}
                     </p>
                   ) : (

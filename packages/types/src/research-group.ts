@@ -39,6 +39,9 @@ export interface ResearchGroupInvitationDto {
   groupId: string;
   leaderId: string;
   studentId: string;
+  /** Invitee display name resolved server-side; fall back to studentId when absent. */
+  studentName?: string;
+  studentNumber?: string;
   status: string;
   createdAt: string;
   updatedAt: string;

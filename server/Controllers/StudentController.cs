@@ -15,13 +15,15 @@ namespace server.Controllers
     {
         /// <summary>
         /// Student directory for research-group invitations. Students are
-        /// always scoped to their own program; Staff may optionally filter.
+        /// always scoped to their own program and may only look classmates up
+        /// by exact full name or student number; Staff may optionally filter.
         /// </summary>
         [HttpGet]
         [Authorize(Roles = "Student,Faculty,ProgramHead,Admin")]
         public async Task<IActionResult> GetStudents(
             [FromQuery] string? search,
-            [FromQuery] string? program)
+            [FromQuery] string? program,
+            [FromQuery] bool exact = false)
         {
             var uid = User.FindFirstValue(ClaimTypes.NameIdentifier);
             var role = User.FindFirstValue(ClaimTypes.Role);
@@ -33,11 +35,13 @@ namespace server.Controllers
                 var me = await _service.GetProfileByIdAsync(uid);
                 if (me is null) return Forbid();
 
-                // Students may only see classmates in their own program.
+                // Students may only see classmates in their own program, and
+                // only after an exact lookup — never as a browsable list.
                 program = me.Program;
+                exact = true;
             }
 
-            var result = await _service.GetDirectoryAsync(search, program);
+            var result = await _service.GetDirectoryAsync(search, program, exact);
 
             _logger.LogInformation("Fetched {count} students for directory", result.Count());
             return Ok(result);

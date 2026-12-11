@@ -7,6 +7,7 @@ import type {
   UpdateResearchGroupDto,
   ResearchGroupInvitationDto,
 } from "@monteai/types";
+import { mockStudentService } from "../student/mockStudentService";
 
 function delay(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -135,12 +136,17 @@ export const mockResearchGroupService: ResearchGroupService = {
         invitation.status === "Pending"
     );
     if (pending) return false;
+    const invitee = await mockStudentService.getStudent(studentId);
     const invitationId = ++invitationSeq;
     researchGroupInvitationsMap.set(invitationId, {
       id: invitationId,
       groupId: id,
       leaderId: group.leaderId,
       studentId,
+      studentName: invitee
+        ? `${invitee.firstName} ${invitee.lastName}`
+        : undefined,
+      studentNumber: invitee?.studentNumber ?? "",
       status: "Pending",
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),

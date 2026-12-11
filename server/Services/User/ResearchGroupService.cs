@@ -287,6 +287,7 @@ namespace server.Services.User
             await EnsureCanViewAsync(group);
 
             var invitations = await db.ResearchGroupInvitations
+                .Include(i => i.Student)
                 .Where(i => i.GroupId == groupId && i.Status == "Pending")
                 .OrderBy(i => i.CreatedAt)
                 .ToListAsync();
@@ -297,6 +298,8 @@ namespace server.Services.User
                 GroupId = i.GroupId,
                 LeaderId = i.LeaderId,
                 StudentId = i.StudentId,
+                StudentName = FormatStudentName(i.Student),
+                StudentNumber = i.Student?.StudentNumber ?? string.Empty,
                 Status = i.Status,
                 CreatedAt = i.CreatedAt,
                 UpdatedAt = i.UpdatedAt,
@@ -317,6 +320,21 @@ namespace server.Services.User
             if (removed)
                 await NotifyGroupMemberAsync(studentId, group, NotificationKinds.GroupRemoved, "removed from");
             return removed;
+        }
+
+        private static string FormatStudentName(Student? student)
+        {
+            if (student is null) return string.Empty;
+
+            var parts = new[]
+            {
+                student.FirstName,
+                student.MiddleInitial?.ToString(),
+                student.LastName,
+                student.Suffix,
+            }.Where(part => !string.IsNullOrWhiteSpace(part));
+
+            return string.Join(" ", parts).Trim();
         }
 
         private Task NotifyInvitationAsync(string studentId, ResearchGroup group)
