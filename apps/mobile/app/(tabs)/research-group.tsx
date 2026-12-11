@@ -34,6 +34,7 @@ import type {
   ResearchGroupResponseDto,
   StudentResponseDto,
 } from '@monteai/types';
+import { matchesStudentLookup } from '@monteai/utils';
 
 const MAX_MEMBERS = 8;
 
@@ -66,6 +67,12 @@ function FadeIn({
 
 function initials(first?: string, last?: string): string {
   return `${(first ?? '')[0] ?? ''}${(last ?? '')[0] ?? ''}`.toUpperCase() || '??';
+}
+
+function initialsFromName(name?: string): string {
+  const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '??';
+  return initials(parts[0], parts.length > 1 ? parts[parts.length - 1] : undefined);
 }
 
 /**
@@ -106,20 +113,32 @@ export default function ResearchGroupScreen() {
   // Invite-member section
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteQuery, setInviteQuery] = useState('');
+  const [inviteResults, setInviteResults] = useState<StudentResponseDto[]>([]);
+  const [inviteSearching, setInviteSearching] = useState(false);
 
   const loadGroups = useCallback(async () => {
     try {
+      // Only the signed-in student is loaded; classmates are now revealed
+      // exclusively through an exact lookup, never as a full directory.
+      const studentNumber = session?.studentNumber?.trim();
       const [studentList, groupList] = await Promise.all([
-        studentService.getStudents(),
+        studentNumber
+          ? studentService.getStudents({ search: studentNumber, exact: true })
+          : Promise.resolve([] as StudentResponseDto[]),
         researchGroupService.getResearchGroups(),
       ]);
-      setStudents(Array.isArray(studentList) ? studentList : []);
+      let selfList = Array.isArray(studentList) ? studentList : [];
+      if (selfList.length === 0 && session?.uid) {
+        const me = await studentService.getStudent(session.uid);
+        if (me) selfList = [me];
+      }
+      setStudents(selfList);
       setGroups(Array.isArray(groupList) ? groupList : []);
     } catch {
       setStudents([]);
       setGroups([]);
     }
-  }, []);
+  }, [session?.studentNumber, session?.uid]);
 
   useEffect(() => {
     let active = true;
@@ -183,26 +202,67 @@ export default function ResearchGroupScreen() {
     [invitations],
   );
 
+  // Exact lookup: no classmate is listed until the leader enters a complete
+  // full name or complete student number. The server enforces the same rule
+  // for students; the local filter is a second guard.
+  useEffect(() => {
+    if (!inviteOpen || !myGroup) {
+      setInviteResults([]);
+      setInviteSearching(false);
+      return;
+    }
+
+    const query = inviteQuery.trim();
+    if (!query) {
+      setInviteResults([]);
+      setInviteSearching(false);
+      return;
+    }
+
+    let active = true;
+    setInviteSearching(true);
+    const timer = setTimeout(() => {
+      studentService
+        .getStudents({ search: query, exact: true })
+        .then((list) => {
+          if (!active) return;
+          const program = currentStudent?.program?.trim().toLowerCase();
+          const matches = (Array.isArray(list) ? list : []).filter(
+            (student) =>
+              matchesStudentLookup(student, query) &&
+              // Leaders may only invite classmates from their own program.
+              (!program || student.program?.trim().toLowerCase() === program),
+          );
+          setInviteResults(matches);
+        })
+        .catch(() => {
+          if (active) setInviteResults([]);
+        })
+        .finally(() => {
+          if (active) setInviteSearching(false);
+        });
+    }, 300);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [inviteOpen, inviteQuery, myGroup, currentStudent]);
+
   const invitable = useMemo(() => {
     if (!myGroup) return [];
     const memberIds = new Set(myGroup.members.map((m) => m.id));
-    const query = inviteQuery.trim().toLowerCase();
-    const program = currentStudent?.program?.trim().toLowerCase();
 
-    return students.filter((s) => {
+    return inviteResults.filter((s) => {
       if (memberIds.has(s.id)) return false;
       // Already invited (pending) students cannot be invited twice.
       if (pendingIds.has(s.id)) return false;
       // A student who already belongs to a group cannot be invited.
       if (s.researchGroup) return false;
-      // Leaders may only invite classmates from their own program.
-      if (program && s.program?.trim().toLowerCase() !== program) return false;
-      if (!query) return true;
-      const fullName = `${s.firstName} ${s.middleInitial ?? ''} ${s.lastName} ${s.suffix ?? ''}`
-        .toLowerCase();
-      return fullName.includes(query) || s.studentNumber.toLowerCase().includes(query);
+      if ((s.position ?? '').toLowerCase() === 'leader') return false;
+      return true;
     });
-  }, [students, myGroup, currentStudent, inviteQuery, pendingIds]);
+  }, [inviteResults, myGroup, pendingIds]);
 
   const runAction = useCallback(
     async (action: () => Promise<unknown>, successMessage: string) => {
@@ -267,10 +327,7 @@ export default function ResearchGroupScreen() {
 
   const cancelInvitation = (invitation: ResearchGroupInvitationDto) => {
     if (!myGroup) return;
-    const invitee = students.find((s) => s.id === invitation.studentId);
-    const name = invitee
-      ? `${invitee.firstName} ${invitee.lastName}`
-      : invitation.studentId;
+    const name = invitation.studentName || invitation.studentId;
     Alert.alert(
       'Cancel invitation?',
       `Cancel the pending invitation to ${name}?`,
@@ -487,7 +544,7 @@ export default function ResearchGroupScreen() {
                         <View style={[s.memberRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: outline }]}>
                           <View style={[s.memberAvatar, { backgroundColor: primary }]}>
                             <Text style={s.memberAvatarText}>
-                              {initials(member.name)}
+                              {initialsFromName(member.name)}
                             </Text>
                           </View>
                           <View style={s.memberInfo}>
@@ -520,16 +577,15 @@ export default function ResearchGroupScreen() {
                     <Text style={[s.sectionHeading, { color: heading }]}>Pending invitations</Text>
                     <View style={[s.memberList, { borderColor: outline, backgroundColor: surface }]}>
                       {invitations.map((invitation, i) => {
-                        const invitee = students.find((st) => st.id === invitation.studentId);
-                        const name = invitee
-                          ? `${invitee.firstName} ${invitee.lastName}`
-                          : invitation.studentId;
+                        const name = invitation.studentName || invitation.studentId;
+                        const studentNumber =
+                          invitation.studentNumber || 'Invitation pending';
                         return (
                           <FadeIn key={invitation.id} delay={200 + i * 60}>
                             <View style={[s.memberRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: outline }]}>
                               <View style={[s.memberAvatar, { backgroundColor: primary }]}>
                                 <Text style={s.memberAvatarText}>
-                                  {initials(invitee?.firstName, invitee?.lastName)}
+                                  {initialsFromName(name)}
                                 </Text>
                               </View>
                               <View style={s.memberInfo}>
@@ -537,7 +593,7 @@ export default function ResearchGroupScreen() {
                                   {name}
                                 </Text>
                                 <Text style={[s.memberMeta, { color: body }]}>
-                                  {invitee?.studentNumber ?? 'Invitation pending'}
+                                  {studentNumber}
                                 </Text>
                               </View>
                               <Pressable
@@ -579,15 +635,15 @@ export default function ResearchGroupScreen() {
                     {inviteOpen && (
                       <>
                         <Text style={[s.inviteHint, { color: body }]}>
-                          {currentStudent?.program
-                            ? `Search among ${currentStudent.program} classmates by name or student number.`
-                            : 'Search by full name or student number.'}
+                          Enter a classmate&apos;s exact full name or student
+                          number. Classmates are only revealed when you look
+                          them up.
                         </Text>
                         <View style={[s.searchBox, { borderColor: outline, backgroundColor: surface }]}>
                           <MaterialIcons name="search" size={20} color={body} />
                           <TextInput
                             style={[s.searchInput, { color: heading }]}
-                            placeholder="Search name or student number..."
+                            placeholder="Enter exact full name or student number"
                             placeholderTextColor={body}
                             value={inviteQuery}
                             onChangeText={setInviteQuery}
@@ -604,15 +660,23 @@ export default function ResearchGroupScreen() {
                           )}
                         </View>
 
-                        <View style={[s.memberList, { borderColor: outline, backgroundColor: surface }]}>
-                          {invitable.length === 0 ? (
-                            <Text style={[s.emptyText, { color: body }]}>
-                              {inviteQuery.trim()
-                                ? 'No matching students found.'
-                                : 'No other students are available to invite.'}
-                            </Text>
-                          ) : (
-                            invitable.map((student, i) => (
+                        {!inviteQuery.trim() ? (
+                          <Text style={[s.emptyText, { color: body }]}>
+                            Enter the student&apos;s exact full name or student
+                            number to find a classmate.
+                          </Text>
+                        ) : inviteSearching ? (
+                          <Text style={[s.emptyText, { color: body }]}>
+                            Searching…
+                          </Text>
+                        ) : invitable.length === 0 ? (
+                          <Text style={[s.emptyText, { color: body }]}>
+                            No available classmate matches that exact full name
+                            or student number.
+                          </Text>
+                        ) : (
+                          <View style={[s.memberList, { borderColor: outline, backgroundColor: surface }]}>
+                            {invitable.map((student, i) => (
                               <FadeIn key={student.id} delay={i * 50}>
                                 <View style={[s.memberRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: outline }]}>
                                   <View style={[s.memberAvatar, { backgroundColor: primary }]}>
@@ -638,9 +702,9 @@ export default function ResearchGroupScreen() {
                                   </Pressable>
                                 </View>
                               </FadeIn>
-                            ))
-                          )}
-                        </View>
+                            ))}
+                          </View>
+                        )}
                       </>
                     )}
                   </FadeIn>
