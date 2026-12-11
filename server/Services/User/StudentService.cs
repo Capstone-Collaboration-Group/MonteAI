@@ -74,7 +74,7 @@ namespace server.Services.User
 
         }
 
-        public async Task<IEnumerable<StudentResponseDto>> GetDirectoryAsync(string? search, string? program)
+        public async Task<IEnumerable<StudentResponseDto>> GetDirectoryAsync(string? search, string? program, bool exact = false)
         {
             var students = (await _repo.GetAllAsync()).ToList();
 
@@ -87,6 +87,21 @@ namespace server.Services.User
                         normalized,
                         StringComparison.OrdinalIgnoreCase))
                     .ToList();
+            }
+
+            // Exact mode is lookup-only: a blank or partial query never
+            // reveals a classmate, so the directory cannot be browsed.
+            if (exact)
+            {
+                if (string.IsNullOrWhiteSpace(search))
+                    return [];
+
+                var exactQuery = search.Trim();
+                students = students
+                    .Where(s => MatchesExactStudentLookup(s, exactQuery))
+                    .ToList();
+
+                return _mapper.Map<IEnumerable<StudentResponseDto>>(students);
             }
 
             if (!string.IsNullOrWhiteSpace(search))
@@ -104,6 +119,45 @@ namespace server.Services.User
             }
 
             return _mapper.Map<IEnumerable<StudentResponseDto>>(students);
+        }
+
+        private static bool MatchesExactStudentLookup(Student student, string query)
+        {
+            var normalizedQuery = NormalizeLookupValue(query);
+            if (normalizedQuery.Length == 0) return false;
+
+            if (NormalizeLookupValue(student.StudentNumber ?? string.Empty) == normalizedQuery)
+                return true;
+
+            return StudentLookupNames(student)
+                .Any(name => NormalizeLookupValue(name) == normalizedQuery);
+        }
+
+        private static IEnumerable<string> StudentLookupNames(Student student)
+        {
+            var first = student.FirstName?.Trim() ?? string.Empty;
+            var middle = (student.MiddleInitial?.ToString() ?? string.Empty).Trim().TrimEnd('.');
+            var last = student.LastName?.Trim() ?? string.Empty;
+            var suffix = (student.Suffix ?? string.Empty).Trim().TrimEnd('.');
+
+            yield return JoinLookupParts(first, middle, last, suffix);
+            yield return JoinLookupParts(first, last, suffix);
+            yield return JoinLookupParts(first, middle, last);
+            yield return JoinLookupParts(first, last);
+        }
+
+        private static string JoinLookupParts(params string[] parts)
+            => string.Join(" ", parts.Where(part => !string.IsNullOrWhiteSpace(part)));
+
+        private static string NormalizeLookupValue(string value)
+        {
+            var lowered = value.Trim().ToLowerInvariant();
+            var cleaned = new string(lowered
+                .Select(c => char.IsLetterOrDigit(c) || char.IsWhiteSpace(c) ? c : ' ')
+                .ToArray());
+            return string.Join(" ", cleaned.Split(
+                ' ',
+                StringSplitOptions.RemoveEmptyEntries));
         }
 
         public async Task<StudentResponseDto?> GetProfileByIdAsync(string id)
