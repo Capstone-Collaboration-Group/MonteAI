@@ -60,6 +60,16 @@ interface PendingSchedulingPanelProps {
   panelistPool: PanelistCandidate[];
   panelists: PendingPanelist[];
   onPanelistsChange: (next: PendingPanelist[]) => void;
+  /** Date the rail's panel is for (the calendar's focused day), e.g. "Thu, Dec 17". */
+  panelDateLabel: string;
+  /** Saved day-panel state for that date. */
+  dailyPanelState: "loading" | "saved" | "dirty" | "none";
+  /** Persists the rail's panel as that date's day panel. */
+  onSavePanel: () => void;
+  /** Drops that date's default (defenses already booked keep their panel). */
+  onClearPanel: () => void;
+  /** The panel meets the ≥3 panelists + exactly-one-chair rule. */
+  canSavePanel: boolean;
 }
 
 function typeColor(type: string): string {
@@ -152,6 +162,11 @@ export function PendingSchedulingPanel({
   panelistPool,
   panelists,
   onPanelistsChange,
+  panelDateLabel,
+  dailyPanelState,
+  onSavePanel,
+  onClearPanel,
+  canSavePanel,
 }: PendingSchedulingPanelProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [search, setSearch] = useState("");
@@ -356,13 +371,63 @@ export function PendingSchedulingPanel({
           </ul>
         )}
 
+        {/* ── Day panel: pin this panel to the focused date ── */}
+        <div className="mt-3 rounded-lg border border-outline/30 bg-surface-container-low/60 p-2">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-medium uppercase tracking-wide text-on-surface-variant">
+              Panel for {panelDateLabel}
+            </p>
+            {dailyPanelState === "saved" && (
+              <button
+                type="button"
+                onClick={onClearPanel}
+                className="shrink-0 text-[11px] font-medium text-error hover:underline"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+
+          <p
+            className={`mt-1 text-[11px] leading-snug ${
+              dailyPanelState === "saved"
+                ? "text-status-approved"
+                : dailyPanelState === "dirty"
+                  ? "text-amber-600"
+                  : "text-on-surface-variant"
+            }`}
+          >
+            {dailyPanelState === "loading" && "Loading the saved panel…"}
+            {dailyPanelState === "saved" &&
+              "Saved — every drop and defense on this date uses this panel."}
+            {dailyPanelState === "dirty" &&
+              "Unsaved changes — saving also updates the defenses already booked on this date."}
+            {dailyPanelState === "none" &&
+              "Not saved yet — this selection is only a default until you save it."}
+          </p>
+
+          {dailyPanelState !== "saved" && dailyPanelState !== "loading" && (
+            <button
+              type="button"
+              onClick={onSavePanel}
+              disabled={!canSavePanel}
+              className="mt-1.5 w-full rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {dailyPanelState === "dirty"
+                ? "Save changes for this date"
+                : `Save panel for ${panelDateLabel}`}
+            </button>
+          )}
+        </div>
+
         {!panelValid ? (
           <p className="mt-2 text-[11px] leading-snug text-error">
             Pick at least 3 panelists and exactly one Panel Chairperson to start dragging.
           </p>
         ) : (
           <p className="mt-2 text-[11px] leading-snug text-on-surface-variant">
-            These panelists and room apply to every drop until you change them.
+            The panel applies to every drop; save it to pin it to{" "}
+            {panelDateLabel}.
           </p>
         )}
       </div>

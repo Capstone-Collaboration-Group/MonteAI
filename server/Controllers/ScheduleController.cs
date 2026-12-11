@@ -13,6 +13,7 @@ namespace server.Controllers
     public class ScheduleController
     (
         IScheduleService _service,
+        IDailyPanelService _dailyPanelService,
         ILogger<ScheduleController> _logger
     ): ControllerBase
     {
@@ -125,6 +126,63 @@ namespace server.Controllers
                 return Ok(new { Message = "Schedule Deletion Successful " });
             }
             return BadRequest(new { Message = "Bad Request... Please try again later" });
+        }
+
+        // ── Day panel: the defense panel assigned to a whole date ────────────
+        // The pending rail's "panel for this day" default. Saving it also
+        // replaces the panelists on the defenses already booked that date.
+
+        [HttpGet("daily-panel")]
+        public async Task<IActionResult> GetDailyPanel([FromQuery] string? date)
+        {
+            // Bound as a string on purpose: DateOnly query binding is not
+            // guaranteed on every target framework, and yyyy-MM-dd is what
+            // every frontend sends.
+            if (!DateOnly.TryParse(date, out var parsed))
+                return BadRequest(new { Message = "A date is required (yyyy-MM-dd)." });
+
+            var result = await _dailyPanelService.GetByDateAsync(parsed);
+            // No panel saved for that date is a normal state, not an error.
+            return Ok(result);
+        }
+
+        [HttpPut("daily-panel")]
+        [Authorize(Roles = "Admin,ProgramHead")]
+        public async Task<IActionResult> UpsertDailyPanel([FromBody] UpsertDailyPanelDto dto)
+        {
+            var badRole = FindInvalidPanelRole(dto.Panelists.Select(p => p.Role));
+            if (badRole != null)
+                return BadRequest(new
+                {
+                    Message = $"Unknown panel role \"{badRole}\". Expected one of: {string.Join(", ", PanelRoles)}.",
+                });
+
+            var result = await _dailyPanelService.UpsertAsync(dto);
+            if (result)
+            {
+                _logger.LogInformation("Saved day panel for {Date}", dto.Date);
+                return Ok(new { Message = "Panel saved for this day" });
+            }
+            return BadRequest(new
+            {
+                Message = "A day panel needs at least 3 panelists, no duplicates, and exactly one Panel Chairperson.",
+            });
+        }
+
+        [HttpDelete("daily-panel/{date}")]
+        [Authorize(Roles = "Admin,ProgramHead")]
+        public async Task<IActionResult> DeleteDailyPanel(string date)
+        {
+            if (!DateOnly.TryParse(date, out var parsed))
+                return BadRequest(new { Message = "Invalid date — expected yyyy-MM-dd." });
+
+            var result = await _dailyPanelService.DeleteAsync(parsed);
+            if (result)
+            {
+                _logger.LogInformation("Cleared day panel for {Date}", parsed);
+                return Ok(new { Message = "Day panel cleared" });
+            }
+            return BadRequest(new { Message = "No panel is saved for that date." });
         }
 
 

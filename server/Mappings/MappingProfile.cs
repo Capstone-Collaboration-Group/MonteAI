@@ -108,6 +108,10 @@ namespace server.Mappings
             CreateMap<CreatePanelistScheduleDto, PanelistSchedule>(); // Will be deprecated soon
             CreateMap<CreatePanelistEntryDto, PanelistSchedule>()
                 .ForMember(dest => dest.PanelistType, opt => opt.MapFrom(src => ParsePanelistType(src.PanelistType)));
+
+            // Day-level panel: same entry shape, different row type.
+            CreateMap<CreatePanelistEntryDto, DailyPanel>()
+                .ForMember(dest => dest.PanelistType, opt => opt.MapFrom(src => ParsePanelistType(src.PanelistType)));
             CreateMap<UpdatePanelistScheduleDto, PanelistSchedule>()
                 .ForAllMembers(opt => opt.Condition((src, dest, srcMember) => srcMember != null));
 
