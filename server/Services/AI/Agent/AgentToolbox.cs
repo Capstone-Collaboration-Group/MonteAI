@@ -36,6 +36,7 @@ namespace server.Services.AI.Agent
         private readonly IPineconeService _pineconeService;
         private readonly IThesisRepository _thesisRepository;
         private readonly IThesisMetadataResolver _metadataResolver;
+        private readonly IThesisAbstractService _abstractService;
         private readonly ILogger<AgentToolbox> _logger;
 
         /// <summary>Characters of a source's text included in prompt observations — keeps the context window small while still showing the synthesizer each source's title/authors/year/abstract (metadata-only ingestion).</summary>
@@ -50,11 +51,13 @@ namespace server.Services.AI.Agent
             IPineconeService pineconeService,
             IThesisRepository thesisRepository,
             IThesisMetadataResolver metadataResolver,
+            IThesisAbstractService abstractService,
             ILogger<AgentToolbox> logger)
         {
             _pineconeService = pineconeService;
             _thesisRepository = thesisRepository;
             _metadataResolver = metadataResolver;
+            _abstractService = abstractService;
             _logger = logger;
         }
 
@@ -102,6 +105,17 @@ namespace server.Services.AI.Agent
                     Observation: $"Tool '{toolName}' failed: {ex.Message}. Try a different tool or finish with what you have.",
                     Sources: []);
             }
+        }
+
+        public async Task<IReadOnlyList<ChatSourceDto>> FindIndexedByTitleAsync(string title, CancellationToken cancellationToken = default)
+        {
+            var theses = await _thesisRepository.FindIndexedByTitleAsync(title, cancellationToken);
+            var sources = new List<ChatSourceDto>(theses.Count);
+            foreach (var thesis in theses)
+            {
+                sources.Add(await BuildCatalogSourceAsync(thesis, cancellationToken));
+            }
+            return sources;
         }
 
         // ─────────────────── semantic_search (Pinecone) ───────────────────
@@ -174,24 +188,11 @@ namespace server.Services.AI.Agent
             }
             theses = theses.OrderByDescending(t => t.SubmittedAt).Take(limit).ToList();
 
-            var sources = theses.Select(t => new ChatSourceDto
+            var sources = new List<ChatSourceDto>(theses.Count);
+            foreach (var thesis in theses)
             {
-                ThesisId = t.Id.ToString(),
-                Title = t.Title,
-                // Placeholder only — enriched below: author names live in
-                // Firestore/research-group data, not the SQL Theses table.
-                Authors = null,
-                PublicationYear = t.SubmittedAt?.Year.ToString(),
-                Snippet = Truncate(t.Abstract, SnippetLength),
-                // Legacy rows keep raw text; GUID rows point at Firestore (the
-                // abstract itself is not in SQL) — leave null so the synthesis
-                // block falls back to Snippet instead of a bare GUID.
-                FullExcerpt = Guid.TryParse(t.Abstract, out _) ? null : Truncate(t.Abstract, FullExcerptLength),
-                Score = null,
-                Url = t.FilePath,
-            }).ToList();
-
-            await _metadataResolver.EnrichAsync(sources, ct);
+                sources.Add(await BuildCatalogSourceAsync(thesis, ct));
+            }
 
             var sb = new StringBuilder();
             sb.Append("keyword_search('").Append(term).Append("') found ").Append(sources.Count).Append(" theses:");
@@ -227,33 +228,19 @@ namespace server.Services.AI.Agent
                     Sources: []);
             }
 
-            var thesis = await _thesisRepository.GetThesisByIdAsync(thesisId);
+            var thesis = await _thesisRepository.FindIndexedByIdAsync(thesisId, ct);
             // Same visibility rule as keyword_search: the agent's tools serve
             // students, so a draft/failed row must not be readable by GUID
             // (reported as absent rather than forbidden, so a guesser cannot
             // distinguish "exists but hidden" from "does not exist").
-            if (thesis is null ||
-                (thesis.Status != "Indexed" && thesis.PineconeStatus != "Indexed"))
+            if (thesis is null)
             {
                 return new ToolExecutionResult(
                     Observation: $"thesis_metadata: no thesis with id {thesisId} exists.",
                     Sources: []);
             }
 
-            var source = new ChatSourceDto
-            {
-                ThesisId = thesis.Id.ToString(),
-                Title = thesis.Title,
-                // Placeholder only — enriched below (Firestore → research
-                // group → SubmittedAt).
-                Authors = null,
-                PublicationYear = thesis.SubmittedAt?.Year.ToString(),
-                Snippet = Truncate(thesis.Abstract, SnippetLength),
-                FullExcerpt = Guid.TryParse(thesis.Abstract, out _) ? null : Truncate(thesis.Abstract, FullExcerptLength),
-                Score = null,
-                Url = thesis.FilePath,
-            };
-            await _metadataResolver.EnrichAsync(new List<ChatSourceDto> { source }, ct);
+            var source = await BuildCatalogSourceAsync(thesis, ct);
 
             var sb = new StringBuilder();
             sb.Append("Thesis record:\n");
@@ -265,7 +252,7 @@ namespace server.Services.AI.Agent
                 sb.Append("  Author(s): ").Append(source.Authors).Append('\n');
             if (!string.IsNullOrWhiteSpace(source.PublicationYear))
                 sb.Append("  Year: ").Append(source.PublicationYear).Append('\n');
-            sb.Append("  Abstract: ").Append(Truncate(thesis.Abstract, SnippetLength));
+            sb.Append("  Abstract: ").Append(source.Snippet ?? "(not available)");
 
             return new ToolExecutionResult(
                 Observation: Truncate(sb.ToString(), MaxObservationLength),
@@ -273,6 +260,26 @@ namespace server.Services.AI.Agent
         }
 
         // ─────────────────── shared helpers ───────────────────
+
+        private async Task<ChatSourceDto> BuildCatalogSourceAsync(Thesis thesis, CancellationToken ct)
+        {
+            var metadata = await _metadataResolver.ResolveBibliographicAsync(thesis.Id, ct);
+            var abstractText = Guid.TryParse(thesis.Abstract, out _)
+                ? await _abstractService.GetLatestAsync(thesis.Id)
+                : thesis.Abstract;
+            ct.ThrowIfCancellationRequested();
+
+            return new ChatSourceDto
+            {
+                ThesisId = thesis.Id.ToString(),
+                Title = thesis.Title,
+                Authors = metadata.Authors,
+                PublicationYear = metadata.PublicationYear,
+                Snippet = Truncate(abstractText, SnippetLength),
+                FullExcerpt = Truncate(abstractText, FullExcerptLength),
+                Url = thesis.FilePath,
+            };
+        }
 
         /// <summary>
         /// Literal search variants for a keyword_search term. Standard-number

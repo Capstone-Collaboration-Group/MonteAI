@@ -40,5 +40,19 @@ namespace server.Models.DTOs.ChatMessage
         /// Populated from the Firestore "SourcesJson" field.
         /// </summary>
         public List<ChatSourceDto>? Sources { get; set; }
+
+        // Server-generated only; old messages without these fields still load.
+        public string? ReplyStatus { get; set; }
+        public string? Action { get; set; }
+    }
+
+    public static class ChatReplyStatus
+    {
+        public const string Incomplete = "incomplete";
+    }
+
+    public static class ChatMessageAction
+    {
+        public const string OpenCatalog = "openCatalog";
     }
 }

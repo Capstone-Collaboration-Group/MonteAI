@@ -45,13 +45,14 @@ namespace server.Models.Agent
         IReadOnlyList<ChatSourceDto> Sources,
         IReadOnlyList<ToolInvocation> Trace,
         bool UsedFallback,
-        bool UsedLlm = false);
+        bool UsedLlm = false,
+        string? ReplyStatus = null,
+        string? Action = null);
 
     /// <summary>
     /// Events emitted by the streaming agent. Order per request:
-    /// N <see cref="Status"/> (planning/tools progress), one
-    /// <see cref="SourcesDiscovered"/> (may be empty), another
-    /// <see cref="Status"/>, N <see cref="AnswerDelta"/>, one <see cref="Completed"/>.
+    /// Progress and text frames, one optional <see cref="SourcesDiscovered"/>
+    /// with the accepted sources, and a terminal <see cref="Completed"/>.
     /// </summary>
     public abstract record AgentStreamEvent
     {
@@ -62,7 +63,7 @@ namespace server.Models.Agent
         /// </summary>
         public sealed record Status(string Message) : AgentStreamEvent;
 
-        /// <summary>Emitted once retrieval is done, before the first answer token — lets the UI show citations while the answer streams.</summary>
+        /// <summary>The accepted citations, not the search candidates. A synthesized reply emits these after the text.</summary>
         public sealed record SourcesDiscovered(IReadOnlyList<ChatSourceDto> Sources) : AgentStreamEvent;
 
         /// <summary>A fragment of the generated answer.</summary>

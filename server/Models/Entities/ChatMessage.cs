@@ -37,5 +37,11 @@ namespace server.Models.Entities
         /// <summary>JSON-serialized List&lt;ChatSourceDto&gt; — the provenance of an assistant answer.</summary>
         [FirestoreProperty]
         public string? SourcesJson { get; set; }
+
+        [FirestoreProperty]
+        public string? ReplyStatus { get; set; }
+
+        [FirestoreProperty]
+        public string? Action { get; set; }
     }
 }

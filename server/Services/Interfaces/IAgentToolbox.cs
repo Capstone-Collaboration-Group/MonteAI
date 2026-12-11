@@ -19,5 +19,8 @@ namespace server.Services.Interfaces
 
         /// <summary>Executes one tool by name. Unknown names yield a corrective observation instead of throwing.</summary>
         Task<ToolExecutionResult> ExecuteAsync(string toolName, JsonElement? arguments, CancellationToken cancellationToken = default);
+
+        /// <summary>Server-side exact title lookup, not a planner tool.</summary>
+        Task<IReadOnlyList<ChatSourceDto>> FindIndexedByTitleAsync(string title, CancellationToken cancellationToken = default);
     }
 }

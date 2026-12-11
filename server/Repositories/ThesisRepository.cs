@@ -314,14 +314,33 @@ namespace server.Repositories
                 .Replace("_", "[_]");
             var pattern = $"%{escaped}%";
 
-            return await _db.Theses
-                .Where(t =>
-                    (t.Status == "Indexed" || t.PineconeStatus == "Indexed") &&
-                    (EF.Functions.Like(t.Title!, pattern) || EF.Functions.Like(t.Abstract!, pattern)))
+            return await IndexedChatCatalog()
+                .Where(t => EF.Functions.Like(t.Title!, pattern) || EF.Functions.Like(t.Abstract!, pattern))
                 .OrderByDescending(t => t.SubmittedAt)
                 .Take(Math.Clamp(limit, 1, 10))
                 .ToListAsync(cancellationToken);
         }
+
+        public async Task<IReadOnlyList<Thesis>> FindIndexedByTitleAsync(string title, CancellationToken cancellationToken = default)
+        {
+            var normalized = title.Trim().ToLowerInvariant();
+            if (normalized.Length == 0) return [];
+
+            return await IndexedChatCatalog()
+                .Where(t => t.Title != null && t.Title.Trim().ToLower() == normalized)
+                .OrderBy(t => t.Id)
+                .Take(2)
+                .ToListAsync(cancellationToken);
+        }
+
+        public Task<Thesis?> FindIndexedByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
+            IndexedChatCatalog().SingleOrDefaultAsync(t => t.Id == id, cancellationToken);
+
+        // Chat lookups have no special reviewer/admin visibility. Use only
+        // indexed rows that are visible to ordinary repository readers.
+        private IQueryable<Thesis> IndexedChatCatalog() => _db.Theses.AsNoTracking()
+            .Where(t => (t.Status == "Indexed" || t.PineconeStatus == "Indexed") &&
+                (t.GroupId != null || !_db.Faculties.Any(f => f.Id == t.UploadedById)));
 
         public async Task<bool> CanViewAsync(Guid id, ThesisCaller? caller)
             => await ApplyVisibility(_db.Theses.AsNoTracking(), caller)

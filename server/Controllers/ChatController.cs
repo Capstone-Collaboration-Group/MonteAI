@@ -181,15 +181,20 @@ namespace server.Controllers
                 }
 
                 // 4. Persist the assistant message together with its sources.
+                if (string.IsNullOrWhiteSpace(result.Answer))
+                    return StatusCode(502, new { Message = "MonteAI returned no answer. Please try again." });
+
                 var aiMessage = await _chatMessageService.CreateAsync(
                     new CreateChatMessageDto { Content = result.Answer, Role = "assistant" },
                     id.ToString(),
-                    result.Sources);
+                    result.Sources,
+                    result.ReplyStatus,
+                    result.Action);
 
                 if (aiMessage == null)
                 {
                     _logger.LogWarning("Agent generated a response but persistence failed for session {SessionId}", id);
-                    return Ok(new { Message = "Message generated but failed to persist AI response", userMessage, aiMessage = new { content = result.Answer, sources = result.Sources } });
+                    return StatusCode(500, new { Message = "MonteAI answered, but the reply could not be saved. Please try again." });
                 }
 
                 return Ok(new { Message = "Message successfully stored", userMessage, aiMessage });
@@ -252,21 +257,17 @@ namespace server.Controllers
             await WriteSseEventAsync("status",
                 JsonSerializer.Serialize(new { message = "Preparing your question…" }, SseJsonOptions));
 
-            var history = await _chatMessageService.GetHistoryAsync(id, _agentConfig.HistoryMessageCount);
-            var userMessage = await _chatMessageService.CreateAsync(dto, id.ToString());
-            await _chatSessionService.TouchAsync(id);
-
-            // Query & Activity Monitoring (same as the blocking path).
-            await _analytics.RecordAsync(
-                ActivityLogTypes.ChatQuery,
-                query: dto.Content,
-                userId: uid);
-
             var answerBuffer = new StringBuilder();
-            IReadOnlyList<ChatSourceDto> sources = [];
+            var assistantPersisted = false;
 
             try
             {
+                var history = await _chatMessageService.GetHistoryAsync(id, _agentConfig.HistoryMessageCount);
+                await _chatMessageService.CreateAsync(dto, id.ToString());
+                await _chatSessionService.TouchAsync(id);
+
+                await _analytics.RecordAsync(ActivityLogTypes.ChatQuery, query: dto.Content, userId: uid);
+
                 await foreach (var evt in _monteAiAgentService.StreamResponseAsync(
                     new AgentChatRequest(dto.Content, history),
                     HttpContext.RequestAborted))
@@ -278,7 +279,6 @@ namespace server.Controllers
                             break;
 
                         case AgentStreamEvent.SourcesDiscovered sourcesEvent:
-                            sources = sourcesEvent.Sources;
                             await WriteSseEventAsync("sources", JsonSerializer.Serialize(sourcesEvent.Sources, SseJsonOptions));
                             break;
 
@@ -288,10 +288,18 @@ namespace server.Controllers
                             break;
 
                         case AgentStreamEvent.Completed completed:
+                            if (string.IsNullOrWhiteSpace(completed.Result.Answer))
+                                throw new LlmUnavailableException("MonteAI returned no answer. Please try again.");
+
                             var aiMessage = await _chatMessageService.CreateAsync(
                                 new CreateChatMessageDto { Content = completed.Result.Answer, Role = "assistant" },
                                 id.ToString(),
-                                completed.Result.Sources);
+                                completed.Result.Sources,
+                                completed.Result.ReplyStatus,
+                                completed.Result.Action);
+                            if (aiMessage is null)
+                                throw new InvalidOperationException("Failed to persist the assistant reply.");
+                            assistantPersisted = true;
                             // Daily-quota meter — same rule as the blocking path:
                             // +1 only when the run actually invoked the LLM.
                             if (completed.Result.UsedLlm)
@@ -299,9 +307,10 @@ namespace server.Controllers
                                 await _analytics.RecordLlmUsageAsync(uid);
                             }
                             await WriteSseEventAsync("done", JsonSerializer.Serialize(new { message = aiMessage }, SseJsonOptions));
-                            break;
+                            return;
                     }
                 }
+                throw new LlmUnavailableException("MonteAI stopped without completing the answer. Please try again.");
             }
             catch (OperationCanceledException) when (HttpContext.RequestAborted.IsCancellationRequested)
             {
@@ -312,13 +321,13 @@ namespace server.Controllers
                 // the client would hang with no "error" event).
                 // Persist whatever was already generated so the conversation
                 // history is not lost.
-                if (answerBuffer.Length > 0)
+                if (!assistantPersisted && !string.IsNullOrWhiteSpace(answerBuffer.ToString()))
                 {
                     _logger.LogInformation("Client disconnected mid-stream for session {SessionId} — persisting partial answer", id);
                     await _chatMessageService.CreateAsync(
                         new CreateChatMessageDto { Content = answerBuffer.ToString(), Role = "assistant" },
                         id.ToString(),
-                        sources);
+                        replyStatus: ChatReplyStatus.Incomplete);
                     // Synthesis was already streaming when the client left — the
                     // LLM ran, so the meter ticks even though no Completed event
                     // ever arrived (mid-planner disconnects: buffer empty, no tick).
@@ -356,7 +365,8 @@ namespace server.Controllers
             }
             finally
             {
-                await Response.Body.FlushAsync();
+                if (!HttpContext.RequestAborted.IsCancellationRequested)
+                    await Response.Body.FlushAsync();
             }
         }
 

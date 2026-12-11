@@ -91,9 +91,13 @@ namespace server.Services.AI
             "institutional repository — please keep this conversation respectful and research-focused. " +
             "Try asking something like: *\"What theses are about research assistant??\"*";
 
-        /// <summary>Appended when the model stream dies mid-answer; also excluded from the cache.</summary>
-        private const string MidStreamDropNotice =
-            "\n\n*(The connection to the model dropped mid-answer — it may be incomplete. Ask again to regenerate.)*";
+        private const string EmptyAnswerMessage = "MonteAI returned no answer. Please try again.";
+
+        private const string IntegrityReply = "I can't rewrite a thesis abstract to evade a plagiarism detector. I can help you write an attributed summary, quote a short passage, or format the citation instead.";
+        private const string FabricatedCitationReply = "I can't invent citations. I can find real theses for your topic or format a reference for a specific catalog record.";
+        private const string SearchScopeReply = "I search indexed thesis titles, abstracts, and catalog details such as authors and publication years. I don't read the entire PDF to answer chat questions. Open a cited catalog record to read the manuscript when it's available to you.";
+        private const string CatalogHelpReply = "In MonteSkolar, open Find thesis in the workspace menu. You can browse the catalog or search by title, author, or keyword.";
+        private const string UnverifiedAnswerReply = "I couldn't verify an answer from the retrieved thesis abstracts. Try a narrower topic or give me a specific thesis title.";
 
         /// <summary>
         /// Fixed answer for capability small-talk ("What can you help me with?").
@@ -110,17 +114,19 @@ namespace server.Services.AI
             "Ask me anything about the theses in the repository to get started.";
 
         /// <summary>Matches the inline citation markers the synthesizer is instructed to emit.</summary>
-        private static readonly Regex SourceRefRegex = new(@"\[Source (\d+)\]", RegexOptions.Compiled);
+        private static readonly Regex SourceRefRegex = new(@"\[Source (\d+)\]", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         /// <summary>Internal loop outcome handed from the planning phase to the synthesis phase.</summary>
         private sealed record AgentLoopOutcome(
             IReadOnlyList<ChatSourceDto> Sources,
             IReadOnlyList<ToolInvocation> Trace,
             IReadOnlyList<string> Observations,
-            bool UsedFallback);
+            bool UsedFallback,
+            bool UsedLlm = false);
 
         /// <summary>Terminal item of the loop event stream (pairs with AgentStreamEvent.Status frames).</summary>
         private sealed record LoopCompleted(AgentLoopOutcome Outcome);
+        private sealed record SynthesisUpdate(string Text, bool IsIncomplete = false);
 
         public MonteAiAgentService(
             ILlmClientPool pool,
@@ -160,8 +166,7 @@ namespace server.Services.AI
                 }
             }
 
-            return result ?? new AgentChatResult(
-                "I could not generate a response. Please try rephrasing your question.", [], [], true);
+            return result ?? throw new LlmUnavailableException(EmptyAnswerMessage);
         }
 
         // ────────────────────── streaming entry point ──────────────────────
@@ -204,6 +209,31 @@ namespace server.Services.AI
                 yield break;
             }
 
+            var fixedText = queryClass switch
+            {
+                QueryClass.AcademicIntegrity => IntegrityReply,
+                QueryClass.FabricatedCitations => FabricatedCitationReply,
+                QueryClass.SearchCapabilities => SearchScopeReply,
+                QueryClass.CatalogHelp => CatalogHelpReply,
+                _ => null,
+            };
+            if (fixedText is not null)
+            {
+                var action = queryClass == QueryClass.CatalogHelp ? ChatMessageAction.OpenCatalog : null;
+                foreach (var evt in ReplyEvents(new AgentChatResult(fixedText, [], [], false, Action: action)))
+                    yield return evt;
+                yield break;
+            }
+
+            if (queryClass == QueryClass.LiteratureReviewDraft)
+            {
+                yield return new AgentStreamEvent.Status("Looking for studies for your outline…");
+                var outline = await _deterministic.AnswerLiteratureReviewAsync(query, cancellationToken);
+                foreach (var evt in ReplyEvents(new AgentChatResult(outline.Answer, outline.Sources, [], false)))
+                    yield return evt;
+                yield break;
+            }
+
             // 1b. Non-follow-up noise — greetings, thanks, identity small
             //     talk ("who are you?"), keyboard gibberish. Retrieval on
             //     these attaches unrelated above-threshold theses as Sources
@@ -238,30 +268,31 @@ namespace server.Services.AI
                 yield return new AgentStreamEvent.SourcesDiscovered([]);
                 yield return new AgentStreamEvent.Status("Writing your answer…");
                 var noiseBuilder = new StringBuilder();
-                await foreach (var delta in StreamSynthesisAsync(query, request.History, noiseOutcome, cancellationToken))
+                var noiseIncomplete = false;
+                await foreach (var update in StreamSynthesisAsync(query, request.History, noiseOutcome, cancellationToken))
                 {
-                    noiseBuilder.Append(delta);
-                    yield return new AgentStreamEvent.AnswerDelta(delta);
+                    noiseIncomplete |= update.IsIncomplete;
+                    if (update.Text.Length == 0) continue;
+                    noiseBuilder.Append(update.Text);
+                    yield return new AgentStreamEvent.AnswerDelta(update.Text);
                 }
                 // Never cached: every session greets with the same words.
+                var noiseAnswer = RequireAnswer(EnforceGrounding(noiseBuilder.ToString(), 0));
                 yield return new AgentStreamEvent.Completed(
-                    new AgentChatResult(noiseBuilder.ToString(), [], [], false, UsedLlm: true));
+                    new AgentChatResult(noiseAnswer, [], [], false, UsedLlm: true,
+                        ReplyStatus: noiseIncomplete ? ChatReplyStatus.Incomplete : null));
                 yield break;
             }
 
-            // 1. Deterministic fast path — retrieval + template, zero LLM calls.
-            if (_config.DeterministicFastPathEnabled)
+            // 1. Authoritative title/citation lookups and the optional fast path.
+            // Never treat a context-dependent follow-up as an independent lookup.
+            var deterministic = isFollowUp ? null : await _deterministic.TryAnswerAsync(query, cancellationToken);
+            if (deterministic is not null)
             {
-                var deterministic = await _deterministic.TryAnswerAsync(query, cancellationToken);
-                if (deterministic is not null)
-                {
-                    _logger.LogInformation("Deterministic fast path answered without LLM calls");
-                    yield return new AgentStreamEvent.SourcesDiscovered(deterministic.Sources);
-                    yield return new AgentStreamEvent.AnswerDelta(deterministic.Answer);
-                    yield return new AgentStreamEvent.Completed(
-                        new AgentChatResult(deterministic.Answer, deterministic.Sources, [], false));
-                    yield break;
-                }
+                _logger.LogInformation("Deterministic path answered without LLM calls");
+                foreach (var evt in ReplyEvents(new AgentChatResult(deterministic.Answer, deterministic.Sources, [], false)))
+                    yield return evt;
+                yield break;
             }
 
             // 2. Semantic cache — near-duplicate of a recent question, zero LLM calls.
@@ -271,6 +302,7 @@ namespace server.Services.AI
             //    conversation, so those queries bypass read AND write.
             //    (isFollowUp was computed with the noise gate in step 1b.)
             var cached = isFollowUp ? null : await _cache.TryGetAsync(query, cancellationToken);
+            if (cached is not null && (string.IsNullOrWhiteSpace(cached.Answer) || cached.Sources.Count == 0)) cached = null;
             if (cached is not null && topicQuery is not null &&
                 cached.Sources.Any(s => !topicQuery.HasTopicEvidence(s)))
             {
@@ -281,32 +313,30 @@ namespace server.Services.AI
             }
             if (cached is not null)
             {
-                // Cached citations may predate the author-resolution fix —
-                // fill their author/year from SQL/Firestore (memoized; a no-op
-                // when already complete) so the Sources panel never shows
-                // "Unknown" for a resolvable thesis. Deep-copied so the shared
-                // cache entry is not mutated by concurrent requests.
-                var cachedSources = cached.Sources
-                    .Select(s => new ChatSourceDto
-                    {
-                        ThesisId = s.ThesisId,
-                        Title = s.Title,
-                        Authors = s.Authors,
-                        PublicationYear = s.PublicationYear,
-                        Snippet = s.Snippet,
-                        FullExcerpt = s.FullExcerpt,
-                        Score = s.Score,
-                        Url = s.Url,
-                    })
-                    .ToList();
-                await _metadataResolver.EnrichAsync(cachedSources, cancellationToken);
+                var (cachedAnswer, cited) = ReconcileCitations(cached.Answer, cached.Sources);
+                if (!string.IsNullOrWhiteSpace(cachedAnswer) && cited.Count > 0)
+                {
+                    // Fill missing metadata on a copy, not the shared entry.
+                    var cachedSources = cited
+                        .Select(s => new ChatSourceDto
+                        {
+                            ThesisId = s.ThesisId,
+                            Title = s.Title,
+                            Authors = s.Authors,
+                            PublicationYear = s.PublicationYear,
+                            Snippet = s.Snippet,
+                            FullExcerpt = s.FullExcerpt,
+                            Score = s.Score,
+                            Url = s.Url,
+                        })
+                        .ToList();
+                    await _metadataResolver.EnrichAsync(cachedSources, cancellationToken);
 
-                yield return new AgentStreamEvent.SourcesDiscovered(cachedSources);
-                yield return new AgentStreamEvent.Status("Answer ready — served from cache");
-                yield return new AgentStreamEvent.AnswerDelta(cached.Answer);
-                yield return new AgentStreamEvent.Completed(
-                    new AgentChatResult(cached.Answer, cachedSources, [], false));
-                yield break;
+                    yield return new AgentStreamEvent.Status("Answer ready — served from cache");
+                    foreach (var evt in ReplyEvents(new AgentChatResult(cachedAnswer, cachedSources, [], false)))
+                        yield return evt;
+                    yield break;
+                }
             }
 
             // 3. Agent pipeline under the concurrency gate. WaitAsync completes
@@ -352,28 +382,49 @@ namespace server.Services.AI
                 }
             }
 
-            // 4. Citations before the first token, then stream the synthesis.
-            yield return new AgentStreamEvent.SourcesDiscovered(loop!.Sources);
+            if (loop is null) throw new LlmUnavailableException(EmptyAnswerMessage);
+            if (loop.Sources.Count == 0)
+            {
+                foreach (var evt in ReplyEvents(new AgentChatResult(DeterministicResponder.NoRelevantThesesText,
+                    [], loop.Trace, loop.UsedFallback, loop.UsedLlm)))
+                    yield return evt;
+                yield break;
+            }
+
+            // 4. Stream text. Candidate sources stay internal until the answer
+            // uses them, rather than appearing as citations on an empty reply.
             yield return new AgentStreamEvent.Status("Writing your answer…");
 
             var answerBuilder = new StringBuilder();
-            await foreach (var delta in StreamSynthesisAsync(query, request.History, loop, cancellationToken))
+            var incomplete = false;
+            await foreach (var update in StreamSynthesisAsync(query, request.History, loop, cancellationToken))
             {
-                answerBuilder.Append(delta);
-                yield return new AgentStreamEvent.AnswerDelta(delta);
+                incomplete |= update.IsIncomplete;
+                if (update.Text.Length == 0) continue;
+                answerBuilder.Append(update.Text);
+                yield return new AgentStreamEvent.AnswerDelta(update.Text);
             }
 
             // 5. Grounding pass, cache store, terminal event.
-            var answer = EnforceGrounding(answerBuilder.ToString(), loop.Sources.Count);
-            // Never cache a dropped-stream partial — nor a topic-void
-            // follow-up, whose raw text is shared across sessions/topics.
-            if (!answer.Contains(MidStreamDropNotice, StringComparison.Ordinal) && !isFollowUp)
+            var (groundedText, citedSources) = ReconcileCitations(answerBuilder.ToString(), loop.Sources);
+            var answer = RequireAnswer(groundedText);
+            if (!incomplete && citedSources.Count == 0) answer = UnverifiedAnswerReply;
+            if (!incomplete && !isFollowUp && citedSources.Count > 0)
             {
-                await _cache.RememberAsync(query, answer, loop.Sources, cancellationToken);
+                await _cache.RememberAsync(query, answer, citedSources, cancellationToken);
             }
 
+            yield return new AgentStreamEvent.SourcesDiscovered(citedSources);
             yield return new AgentStreamEvent.Completed(
-                new AgentChatResult(answer, loop.Sources, loop.Trace, loop.UsedFallback, UsedLlm: true));
+                new AgentChatResult(answer, citedSources, loop.Trace, loop.UsedFallback, UsedLlm: true,
+                    ReplyStatus: incomplete ? ChatReplyStatus.Incomplete : null));
+        }
+
+        private static IEnumerable<AgentStreamEvent> ReplyEvents(AgentChatResult result)
+        {
+            yield return new AgentStreamEvent.SourcesDiscovered(result.Sources);
+            yield return new AgentStreamEvent.AnswerDelta(result.Answer);
+            yield return new AgentStreamEvent.Completed(result);
         }
 
         // ────────────────────── phase 1: plan / act / observe ──────────────────────
@@ -399,6 +450,7 @@ namespace server.Services.AI
             var trace = new List<ToolInvocation>();
             var usedFallback = false;
             var calledAnyTool = false;
+            var usedLlm = false;
 
             if (_config.EnableAgentMode)
             {
@@ -417,6 +469,7 @@ namespace server.Services.AI
                     LlmCompletion completion;
                     try
                     {
+                        usedLlm = true;
                         completion = await _pool.CompleteAsync(new LlmCall(
                             Role: "planner",
                             Messages: messages,
@@ -436,8 +489,7 @@ namespace server.Services.AI
                     }
                     LogUsage("planner", completion);
 
-                    var action = AgentJson.ParseAction(
-                        string.IsNullOrEmpty(completion.Text) ? null : completion.Text);
+                    var action = AgentJson.ParseAction(completion.IsIncomplete ? null : completion.Text);
 
                     if (action is null)
                     {
@@ -497,7 +549,7 @@ namespace server.Services.AI
                 usedFallback = true;
             }
 
-            if (!calledAnyTool)
+            if (!calledAnyTool || (topicQuery is not null && sources.Count == 0))
             {
                 // Grounding guarantee: no tool ran (greeting, immediate "final",
                 // or agent mode disabled) — one retrieval keeps the answer
@@ -507,7 +559,7 @@ namespace server.Services.AI
                 // the conversation's topic — the raw meta-phrase semantically
                 // matches this repository's own MonteAI thesis (whose chapter
                 // text is about sources, citations and research assistants).
-                var fallbackQuery = query;
+                var fallbackQuery = topicQuery?.Subject ?? query;
                 var previousUserQuestion = LastUserQuestion(history);
                 if (previousUserQuestion is not null && ContextDependentFollowUp.IsMatch(query))
                 {
@@ -531,7 +583,7 @@ namespace server.Services.AI
             // 2024" so the synthesizer writes "Dela Cruz et al. (2024)…".
             await _metadataResolver.EnrichAsync(sources, ct);
 
-            yield return new LoopCompleted(new AgentLoopOutcome(sources, trace, observations, usedFallback));
+            yield return new LoopCompleted(new AgentLoopOutcome(sources, trace, observations, usedFallback, usedLlm));
         }
 
         private ToolExecutionResult EnforceTopicEvidence(TopicQuery? topic, ToolExecutionResult result)
@@ -565,15 +617,12 @@ namespace server.Services.AI
         /// Observed on this deployment: some streaming requests get NO bytes at
         /// all (a hang), while a fresh request answers within ~2s. So each
         /// attempt only waits FirstTokenTimeoutSeconds for its first update;
-        /// on a stall it is abandoned and a brand-new streaming request is sent
-        /// (up to StreamAttempts). A drop AFTER the first token is not retried
-        /// (tokens already reached the client) — the partial is kept, a drop
-        /// notice is appended, and such partials are excluded from the semantic
-        /// cache. If every attempt stalls before the first token, the answer is
-        /// made with one normal (non-streaming) completion and emitted as a
-        /// single delta. StreamSynthesis=false skips streaming entirely.
+        /// Before any useful text, retry stalls and clean empty streams. Once
+        /// text has reached the client, mark a drop as incomplete instead of
+        /// sending duplicate text. A single blocking completion is the last
+        /// fallback if streaming never produced an answer.
         /// </summary>
-        private async IAsyncEnumerable<string> StreamSynthesisAsync(
+        private async IAsyncEnumerable<SynthesisUpdate> StreamSynthesisAsync(
             string query,
             IReadOnlyList<ConversationTurn> history,
             AgentLoopOutcome loop,
@@ -605,79 +654,54 @@ namespace server.Services.AI
                     var enumerator = _pool
                         .StreamDeltasAsync(synthCall, firstUpdateCts.Token)
                         .GetAsyncEnumerator(firstUpdateCts.Token);
-                    var stalled = false;
-
-                    // NOTE: C# forbids `yield` inside a try block that has a catch
-                    // clause, so the guarded first read is a tiny try/catch with no
-                    // yield, nested in an outer try/finally that owns the disposal.
+                    var hasText = false;
                     try
                     {
-                        var hasUpdate = false;
-                        try
+                        while (true)
                         {
-                            hasUpdate = await enumerator.MoveNextAsync();
-                        }
-                        catch (Exception ex) when (!ct.IsCancellationRequested)
-                        {
-                            // The pool already recorded the failure against the
-                            // entry (cool-down) when the stream never started.
-                            stalled = true;
-                            _logger.LogWarning(
-                                "MonteAI streaming attempt {Attempt}/{Max} stalled with no update within {Seconds}s ({ErrorType}: {Reason}) — abandoning this attempt, retrying with a fresh request",
-                                attempt, maxAttempts, _config.FirstTokenTimeoutSeconds, ex.GetType().Name, ex.Message);
-                            _logger.LogDebug(ex, "MonteAI streaming stall detail (attempt {Attempt}/{Max})", attempt, maxAttempts);
-                        }
-
-                        if (!stalled)
-                        {
-                            // First update arrived: disarm the guard for the rest of the stream.
-                            firstUpdateCts.CancelAfter(Timeout.InfiniteTimeSpan);
-                            _logger.LogInformation(
-                                "MonteAI synthesis first update after {Ms} ms (attempt {Attempt})",
-                                stopwatch.ElapsedMilliseconds, attempt);
-
-                            while (hasUpdate)
+                            string? text = null;
+                            var hasUpdate = false;
+                            Exception? failure = null;
+                            try
                             {
-                                // No `yield` inside a try/catch (C# forbids it), so
-                                // buffer this update's text and run the next MoveNext
-                                // under the same guard as the first-token read — a
-                                // mid-stream drop (free-tier stall on a later page)
-                                // must not kill the request after tokens already
-                                // reached the client.
-                                List<string> texts = [];
-                                var droppedMidStream = false;
-                                try
-                                {
-                                    var text = enumerator.Current;
-                                    if (!string.IsNullOrEmpty(text))
-                                    {
-                                        texts.Add(text);
-                                    }
-                                    hasUpdate = await enumerator.MoveNextAsync();
-                                }
-                                catch (Exception ex) when (!ct.IsCancellationRequested)
-                                {
-                                    droppedMidStream = true;
-                                    _logger.LogWarning(
-                                        "MonteAI stream dropped mid-stream on attempt {Attempt} after {Ms} ms ({ErrorType}: {Reason}) — keeping the partial answer",
-                                        attempt, stopwatch.ElapsedMilliseconds, ex.GetType().Name, ex.Message);
-                                    _logger.LogDebug(ex, "MonteAI mid-stream drop detail (attempt {Attempt})", attempt);
-                                }
+                                hasUpdate = await enumerator.MoveNextAsync();
+                                if (hasUpdate) text = enumerator.Current;
+                            }
+                            catch (Exception ex) when (!ct.IsCancellationRequested)
+                            {
+                                failure = ex;
+                            }
 
-                                foreach (var text in texts)
+                            if (failure is not null)
+                            {
+                                _logger.LogWarning(failure,
+                                    "MonteAI stream attempt {Attempt}/{Max} ended early (had answer text: {HasText})",
+                                    attempt, maxAttempts, hasText);
+                                if (hasText)
                                 {
-                                    yield return text;
-                                }
-
-                                if (droppedMidStream)
-                                {
-                                    // Retrying now would duplicate tokens already
-                                    // sent to the client — keep the partial instead.
-                                    yield return MidStreamDropNotice;
+                                    yield return new SynthesisUpdate(string.Empty, IsIncomplete: true);
                                     yield break;
                                 }
+                                break;
                             }
-                            yield break;
+
+                            if (!hasUpdate)
+                            {
+                                if (hasText) yield break;
+                                _logger.LogWarning("MonteAI stream attempt {Attempt}/{Max} returned no text", attempt, maxAttempts);
+                                break;
+                            }
+
+                            if (string.IsNullOrEmpty(text)) continue;
+                            if (!hasText)
+                            {
+                                if (string.IsNullOrWhiteSpace(text)) continue;
+                                hasText = true;
+                                firstUpdateCts.CancelAfter(Timeout.InfiniteTimeSpan);
+                                _logger.LogInformation("MonteAI first answer text after {Ms} ms (attempt {Attempt})",
+                                    stopwatch.ElapsedMilliseconds, attempt);
+                            }
+                            yield return new SynthesisUpdate(text);
                         }
                     }
                     finally
@@ -685,10 +709,9 @@ namespace server.Services.AI
                         try { await enumerator.DisposeAsync(); }
                         catch { /* disposing an abandoned/cancelled stream may throw; irrelevant to the answer */ }
                     }
-                    // stalled -> loop: send a brand-new streaming request.
                 }
 
-                _logger.LogWarning("MonteAI streaming stalled on all {Max} attempts — using a non-streaming completion", maxAttempts);
+                _logger.LogWarning("MonteAI got no streamed answer after {Max} attempts — using a non-streaming completion", maxAttempts);
             }
 
             // Non-streaming path: StreamSynthesis=false, or every stream attempt stalled.
@@ -708,15 +731,14 @@ namespace server.Services.AI
             }
             LogUsage("synthesizer", fallbackCompletion);
 
-            var answer = fallbackCompletion.Text?.Trim();
-            if (string.IsNullOrEmpty(answer))
-            {
-                answer = "I could not generate a response. Please try rephrasing your question.";
-            }
-
+            var answer = RequireAnswer(fallbackCompletion.Text);
             _logger.LogInformation("MonteAI non-streaming synthesis finished after {Ms} ms", stopwatch.ElapsedMilliseconds);
-            yield return answer;
+            yield return new SynthesisUpdate(answer, fallbackCompletion.IsIncomplete);
         }
+
+        private static string RequireAnswer(string? text) => !string.IsNullOrWhiteSpace(text)
+            ? text.Trim()
+            : throw new LlmUnavailableException(EmptyAnswerMessage);
 
         // ────────────────────── grounding ──────────────────────
 
@@ -726,8 +748,6 @@ namespace server.Services.AI
         /// </summary>
         private string EnforceGrounding(string answer, int sourceCount)
         {
-            if (sourceCount == 0) return answer;
-
             var stripped = 0;
             var enforced = SourceRefRegex.Replace(answer, match =>
             {
@@ -742,6 +762,21 @@ namespace server.Services.AI
             }
 
             return enforced;
+        }
+
+        private (string Answer, IReadOnlyList<ChatSourceDto> Sources) ReconcileCitations(
+            string answer, IReadOnlyList<ChatSourceDto> candidates)
+        {
+            var indices = SourceRefRegex.Matches(answer)
+                .Select(m => int.TryParse(m.Groups[1].Value, out var n) ? n : 0)
+                .Where(n => n >= 1 && n <= candidates.Count)
+                .Distinct().OrderBy(n => n).ToList();
+            var numbers = indices.Select((old, i) => (old, current: i + 1)).ToDictionary(n => n.old, n => n.current);
+            var renumbered = SourceRefRegex.Replace(answer, m =>
+                int.TryParse(m.Groups[1].Value, out var n) && numbers.TryGetValue(n, out var mapped)
+                    ? $"[Source {mapped}]"
+                    : string.Empty);
+            return (renumbered, indices.Select(n => candidates[n - 1]).ToList());
         }
 
         // ────────────────────── prompt assembly ──────────────────────
