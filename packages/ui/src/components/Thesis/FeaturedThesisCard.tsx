@@ -3,8 +3,8 @@ import { ArrowRight, Calendar, User } from "lucide-react";
 import type { ThesisSummary } from "@monteai/types";
 import { Button } from "../Button";
 import { Card } from "../Card";
-import { formatDate } from "@monteai/utils";
 import { StatusBadge } from "./StatusBadge";
+import { ThesisDates } from "./ThesisDates";
 
 interface FeaturedThesisCardProps {
   thesis: ThesisSummary;
@@ -26,10 +26,10 @@ export function FeaturedThesisCard({ thesis, onViewDetails }: FeaturedThesisCard
           <User className="h-3.5 w-3.5" />
           {(thesis.authors ?? []).join(", ")}
         </span>
-        <span className="flex items-center gap-1.5">
+        <div className="flex items-start gap-1.5">
           <Calendar className="h-3.5 w-3.5" />
-          {formatDate(thesis.submittedDate)}
-        </span>
+          <div><ThesisDates thesis={thesis} /></div>
+        </div>
       </div>
 
       {thesis.excerpt && (
