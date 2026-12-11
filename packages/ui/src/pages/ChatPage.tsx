@@ -8,9 +8,8 @@
 //   2. Append an empty assistant "placeholder" bubble (its id is tracked in
 //      streamingAssistantId so ChatView renders a typing cursor).
 //   3. chatService.sendMessageStream fires:
-//        onSources -> fills the placeholder's sources (citation panel)
 //        onDelta   -> grows the placeholder's content token by token
-//      and resolves with the final persisted message.
+//      and resolves with the final persisted message and verified citations.
 //   4. Replace the placeholder with the canonical server message.
 //
 //   Falls back to the blocking sendMessage when a custom chatService does
@@ -79,7 +78,7 @@ export function ChatPage({
   /** Latest progress note from the agent ("Searching the repository…"), shown while waiting. */
   const [streamStatus, setStreamStatus] = useState<string | null>(null);
   /** Terminal send failure, shown as a banner until the next send. */
-  const [sendError, setSendError] = useState<string | null>(null);
+  const [sendError, setSendError] = useState<{ message: string; question: string } | null>(null);
   /** Id of the assistant message the user cancelled (renders a "Stopped" chip). */
   const [stoppedMessageId, setStoppedMessageId] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -214,11 +213,6 @@ export function ChatPage({
                   setStreamStatus(status);
                   if (!sawDelta) setAvatarActivity("thinking");
                 },
-                onSources: (sources) => {
-                  setMessages((prev) =>
-                    prev.map((m) => (m.id === placeholderId ? { ...m, sources } : m))
-                  );
-                },
                 onDelta: (text) => {
                   streamedContent += text;
                   setAvatarEmotion(getAvatarEmotion(streamedContent));
@@ -249,7 +243,7 @@ export function ChatPage({
               setMessages((prev) =>
                 prev.map((m) =>
                   m.id === placeholderId
-                    ? { ...m, content: m.content.trimEnd(), sources: m.sources ?? null }
+                    ? { ...m, content: m.content.trim() || "Generation stopped before an answer was available." }
                     : m
                 )
               );
@@ -259,7 +253,7 @@ export function ChatPage({
               // it AND block for the full agent run. Surface the error instead.
               console.error("Chat stream failed:", err);
               setMessages((prev) => prev.filter((m) => m.id !== placeholderId));
-              setSendError(toUserFacingError(err));
+              setSendError({ message: toUserFacingError(err), question: content });
               setAvatarEmotion("sad");
             }
           } finally {
@@ -280,7 +274,7 @@ export function ChatPage({
         onSessionActivity?.();
       } catch (err) {
         console.error("Chat send failed:", err);
-        setSendError(toUserFacingError(err));
+        setSendError({ message: toUserFacingError(err), question: content });
         setAvatarEmotion("sad");
       } finally {
         abortRef.current = null;
@@ -322,8 +316,8 @@ export function ChatPage({
     send(EXPAND_PROMPT);
   }, [send]);
 
-  /** "Retry" — re-sends a user message's text as a new turn (non-destructive). */
-  const handleRetry = useCallback(
+  /** Ask again sends a new turn. A failure action only restores the text to the composer. */
+  const handleAskAgain = useCallback(
     (content: string) => send(content, { clearInput: false }),
     [send]
   );
@@ -378,12 +372,16 @@ export function ChatPage({
         streamingMessageId={streamingAssistantId}
         streamStatus={streamStatus}
         stoppedMessageId={stoppedMessageId}
-        error={sendError}
+        error={sendError?.message}
+        onEditFailedQuestion={sendError ? () => {
+          setInput(sendError.question);
+          setSendError(null);
+        } : undefined}
         suggestions={suggestions}
         onSelectSuggestion={(text) => send(text)}
         onRequestCitations={handleRequestCitations}
         onExpand={handleExpand}
-        onRetry={handleRetry}
+        onAskAgain={handleAskAgain}
         onCancel={cancelStream}
         onDeleteSession={activeSessionId ? () => setConfirmingDelete(true) : undefined}
         isDeletingSession={deleteSession.isPending}

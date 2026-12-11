@@ -110,6 +110,7 @@ export class LiveChatService implements ChatService {
         dto,
         { timeout: 120_000 }
       );
+      if (!data.aiMessage?.content?.trim()) throw new Error("MonteAI returned no answer. Please try again.");
       return data.aiMessage;
     } catch (err) {
       throw LiveChatService.toFriendlyError(err);
@@ -204,10 +205,12 @@ export class LiveChatService implements ChatService {
     if (streamError) {
       throw new Error(streamError);
     }
-    if (!finalMessage) {
+    const completed = finalMessage as ChatMessageResponseDto | null;
+    if (!completed) {
       throw new Error("Streaming response ended without a completed message.");
     }
-    return finalMessage;
+    if (!completed.content?.trim()) throw new Error("MonteAI returned no answer. Please try again.");
+    return completed;
   }
 
   /** Reads one "field: value" line from an SSE frame (data lines are joined). */

@@ -58,8 +58,10 @@ export interface ChatViewProps {
   onRequestCitations?: (sources: ChatSourceDto[]) => Promise<ApaCitationDto[]>;
   /** Host handles the "Expand" follow-up (e.g. send("Expand your previous answer…")). */
   onExpand?: (message: ChatMessageResponseDto) => void;
-  /** Re-sends a user message's text as a new turn (the "Retry" button on user bubbles). */
-  onRetry?: (content: string) => void;
+  /** Sends the question as a new turn; not an indication that the previous send failed. */
+  onAskAgain?: (content: string) => void;
+  /** Restores a failed question to the composer without automatically re-sending it. */
+  onEditFailedQuestion?: () => void;
   /** Aborts the in-flight stream — the send button becomes a Stop button while streaming. */
   onCancel?: () => void;
   onDeleteSession?: () => void;
@@ -81,7 +83,8 @@ export function ChatView({
   onSelectSuggestion,
   onRequestCitations,
   onExpand,
-  onRetry,
+  onAskAgain,
+  onEditFailedQuestion,
   onCancel,
   onDeleteSession,
   isDeletingSession = false,
@@ -199,15 +202,14 @@ export function ChatView({
             {messages.map((m) => {
               const isStreamingThis = m.id === streamingMessageId;
               const isStopped = m.id === stoppedMessageId;
-              const showRetry =
-                m.role === "user" && !isStreamingThis && Boolean(onRetry) && !isSending;
+              const isIncomplete = m.replyStatus === "incomplete";
+              const hasAnswer = m.role === "assistant" && Boolean(m.content.trim());
+              const showSources = hasAnswer && !isStreamingThis && Boolean(m.sources?.length);
+              const showAskAgain = m.role === "user" && Boolean(onAskAgain) && !isSending;
               const showCite =
-                m.role === "assistant" &&
-                !isStreamingThis &&
-                Boolean(m.sources?.length) &&
-                Boolean(onRequestCitations);
+                showSources && Boolean(onRequestCitations);
               const showExpand =
-                m.role === "assistant" && !isStreamingThis && Boolean(onExpand);
+                hasAnswer && !isStreamingThis && !isStopped && !isIncomplete && Boolean(onExpand);
 
               return (
                 <div
@@ -219,32 +221,40 @@ export function ChatView({
                   }`}
                 >
                   <div className="whitespace-pre-wrap break-words">
-                    {m.content}
+                    {m.role === "assistant" && !isStreamingThis && !hasAnswer
+                      ? "No answer was generated."
+                      : m.content}
                     {isStreamingThis && (
                       <span className="ml-0.5 inline-block h-4 w-2 animate-pulse rounded-sm bg-on-surface align-text-bottom" />
                     )}
                   </div>
 
-                  {isStopped && (
+                  {(isStopped || isIncomplete) && (
                     <div className="mt-1.5 flex justify-end">
                       <span className="inline-flex items-center gap-1 rounded-full bg-on-surface/10 px-2 py-0.5 text-[11px] font-medium text-on-surface/60">
                         <Square className="h-2 w-2 fill-current" />
-                        Stopped
+                        {isStopped ? "Stopped" : "Incomplete answer"}
                       </span>
                     </div>
                   )}
 
-                  {showRetry && (
+                  {hasAnswer && !isStreamingThis && m.action === "openCatalog" && (
+                    <a className="mt-2 inline-flex text-primary underline underline-offset-2" href="/theses">
+                      Open thesis catalog
+                    </a>
+                  )}
+
+                  {showAskAgain && (
                     <div className="mt-1.5 flex justify-end">
                       <button
                         type="button"
-                        onClick={() => onRetry?.(m.content)}
+                        onClick={() => onAskAgain?.(m.content)}
                         disabled={isSending}
                         className="inline-flex items-center gap-1.5 text-xs font-medium text-on-primary/70 transition-colors hover:text-on-primary disabled:cursor-not-allowed disabled:opacity-50"
-                        aria-label="Retry sending this message"
+                        aria-label="Ask this question again as a new message"
                       >
                         <RotateCcw className="h-3 w-3" />
-                        Retry
+                        Ask again
                       </button>
                     </div>
                   )}
@@ -281,7 +291,7 @@ export function ChatView({
                     </div>
                   )}
 
-                  {m.role === "assistant" && m.sources && m.sources.length > 0 && (
+                  {showSources && m.sources && (
                     <>
                       {citingMessageId === m.id ? (
                         <CitationPanel
@@ -317,8 +327,13 @@ export function ChatView({
       </div>
 
       {error && (
-        <div className="border-t border-outline-variant bg-surface-container-low px-3 py-2 text-center text-xs text-red-600 sm:px-6">
+        <div role="alert" className="border-t border-outline-variant bg-surface-container-low px-3 py-2 text-center text-xs text-red-600 sm:px-6">
           {error}
+          {onEditFailedQuestion && (
+            <button type="button" onClick={onEditFailedQuestion} className="ml-2 font-medium underline underline-offset-2">
+              Edit and try again
+            </button>
+          )}
         </div>
       )}
 
