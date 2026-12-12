@@ -3,6 +3,7 @@ import { useState } from "react";
 import { FileText, LayoutGrid, List, LoaderCircle, MoreHorizontal } from "lucide-react";
 import type { ThesisSummary, ThesisStatus, ThesisActionType, SubmitterRole } from "@monteai/types";
 import { StatusBadge } from "./StatusBadge";
+import { ThesisDates } from "./ThesisDates";
 import { Dropdown } from "../common/Dropdown";
 import { Button } from "../Button"; // <-- Imported your reusable Button
 import { EmptyState } from "../common/EmptyState";
@@ -86,14 +87,6 @@ interface ThesisListViewProps {
   allowedActions?: ThesisActionType[];
   /** Render the Student / Faculty / Admin submitter chip beside the status. */
   showSubmitter?: boolean;
-}
-
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("en-US", {
-    month: "short",
-    day: "2-digit",
-    year: "numeric",
-  });
 }
 
 function ActionMenu({
@@ -214,7 +207,7 @@ export function ThesisListView({
                 <th className="px-6 py-3 font-medium">Title</th>
                 <th className="px-6 py-3 font-medium">Authors</th>
                 <th className="px-6 py-3 font-medium">Status</th>
-                <th className="whitespace-nowrap px-6 py-3 font-medium">Date</th>
+                <th className="whitespace-nowrap px-6 py-3 font-medium">Record dates</th>
                 <th className="px-6 py-3 font-medium text-right">Action</th>
               </tr>
             </thead>
@@ -239,7 +232,7 @@ export function ThesisListView({
                     )}
                   </td>
                   <td className="whitespace-nowrap px-6 py-4 text-sm text-on-surface-variant">
-                    {formatDate(thesis.submittedDate)}
+                    <ThesisDates thesis={thesis} />
                   </td>
                   <td className="px-6 py-4 text-right">
                     <div onClick={(e) => e.stopPropagation()}>
@@ -268,9 +261,9 @@ export function ThesisListView({
               </span>
               <p className="font-medium leading-snug text-on-surface">{thesis.title}</p>
               <p className="text-xs text-on-surface-variant">{thesis.institute}</p>
-              <p className="mt-auto text-xs text-on-surface-variant">
-                {formatDate(thesis.submittedDate)}
-              </p>
+              <div className="mt-auto text-xs text-on-surface-variant">
+                <ThesisDates thesis={thesis} />
+              </div>
             </button>
           ))}
         </div>

@@ -208,6 +208,9 @@ export interface ThesisSummary {
   authors: string[];
   status: ThesisStatus
   submittedDate: string;
+  submittedAt?: string | null;
+  updatedAt?: string | null;
+  publicationYear?: string | null;
   excerpt?: string;
   institute: string;
   /** Undefined → treat as "Student" (pre-badged fixtures). */
@@ -232,6 +235,9 @@ export function toThesisSummary(dto: ThesisResponseDto): ThesisSummary {
     institute: dto.institute ?? "-",
     status: normalizeThesisStatus(dto.status) as ThesisStatus,
     submittedDate: dto.submittedAt ?? dto.updatedAt,
+    submittedAt: dto.submittedAt,
+    updatedAt: dto.updatedAt,
+    publicationYear: dto.publicationYear,
     excerpt: dto.abstract,
     submitterRole: dto.submitterRole,
   };

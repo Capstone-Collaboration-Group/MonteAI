@@ -100,13 +100,19 @@ namespace server.Mappings
             CreateMap<ChatMessage, ChatMessageResponseDto>()
                 .ForMember(dest => dest.Sources, opt => opt.MapFrom(src => DeserializeSources(src.SourcesJson)));
             CreateMap<CreateChatMessageDto, ChatMessage>()
-                .ForMember(dest => dest.SourcesJson, opt => opt.Ignore());
+                .ForMember(dest => dest.SourcesJson, opt => opt.Ignore())
+                .ForMember(dest => dest.ReplyStatus, opt => opt.Ignore())
+                .ForMember(dest => dest.Action, opt => opt.Ignore());
 
             //  PanelistSchedule
             CreateMap<PanelistSchedule, PanelistScheduleResponseDto>()
                 .ForMember(dest => dest.PanelistName, opt => opt.Ignore()); // filled by the service layer
             CreateMap<CreatePanelistScheduleDto, PanelistSchedule>(); // Will be deprecated soon
             CreateMap<CreatePanelistEntryDto, PanelistSchedule>()
+                .ForMember(dest => dest.PanelistType, opt => opt.MapFrom(src => ParsePanelistType(src.PanelistType)));
+
+            // Day-level panel: same entry shape, different row type.
+            CreateMap<CreatePanelistEntryDto, DailyPanel>()
                 .ForMember(dest => dest.PanelistType, opt => opt.MapFrom(src => ParsePanelistType(src.PanelistType)));
             CreateMap<UpdatePanelistScheduleDto, PanelistSchedule>()
                 .ForAllMembers(opt => opt.Condition((src, dest, srcMember) => srcMember != null));

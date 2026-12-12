@@ -65,7 +65,13 @@ export function ResearchGroupPage({
   const cancelInvitation = useCancelResearchGroupInvitation(researchGroupService);
   const removeMember = useRemoveResearchGroupMember(researchGroupService);
 
-  const { data: students = [] } = useStudents(studentService);
+  const isStudent = role === "Student";
+  // The leader/adviser pickers are staff-only, so students never load the
+  // full student directory just to render this page.
+  const needsStudentDirectory = role === "Admin" || role === "ProgramHead";
+  const { data: students = [] } = useStudents(
+    needsStudentDirectory ? studentService : undefined,
+  );
   const { data: faculties = [] } = useFaculties(facultyService);
 
   const [formOpen, setFormOpen] = useState(false);
@@ -246,14 +252,17 @@ export function ResearchGroupPage({
           group={membersGroup}
           studentService={studentService}
           leaderProgram={
-            role === "Student"
-              ? students.find((s) => s.id === membersGroup.leaderId)?.program
+            isStudent
+              ? membersGroup.members.find(
+                  (member) => member.id === membersGroup.leaderId,
+                )?.program
               : undefined
           }
+          exactSearch={isStudent}
           busy={mutationBusy}
           canManage={canManageMembers}
           invitations={invitations}
-          students={students}
+          students={needsStudentDirectory ? students : []}
           onSendInvitation={handleSendInvitation}
           onRemoveMember={handleRemoveMember}
           onCancelInvitation={handleCancelInvitation}

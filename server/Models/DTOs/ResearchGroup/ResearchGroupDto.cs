@@ -87,6 +87,11 @@ namespace server.Models.DTOs.ResearchGroup
 
         public string StudentId { get; set; } = string.Empty;
 
+        /// <summary>Invitee display name, resolved server-side for the leader.</summary>
+        public string StudentName { get; set; } = string.Empty;
+
+        public string StudentNumber { get; set; } = string.Empty;
+
         public string Status { get; set; } = "Pending";
 
         public DateTime CreatedAt { get; set; }

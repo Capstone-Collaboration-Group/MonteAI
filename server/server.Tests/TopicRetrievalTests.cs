@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -166,7 +167,7 @@ public class TopicRetrievalTests
     }
 
     [Fact]
-    public async Task AgentLookup_ExactReportedQueryReachesTheLlmWithoutUnrelatedSources()
+    public async Task AgentLookup_ContextOnlyTopicReturnsNoMatchWithoutSynthesis()
     {
         var matches = ContextOnlyMatches(0.40);
         var harness = CreateAgent(matches, matches.Select(ToSource).ToList());
@@ -182,9 +183,8 @@ public class TopicRetrievalTests
         Assert.Empty(discovered.Sources);
         Assert.Empty(result.Sources);
         Assert.True(result.UsedLlm);
-        Assert.Equal(harness.Pool.Answer, result.Answer);
-        Assert.Equal(new[] { "planner", "synth" }, harness.Pool.Calls.Select(c => c.Role));
-        AssertDoesNotSendUnrelatedSourcesToSynthesis(harness, matches);
+        Assert.StartsWith("No relevant theses", result.Answer);
+        Assert.Equal("planner", Assert.Single(harness.Pool.Calls).Role);
     }
 
     [Theory]
@@ -209,7 +209,7 @@ public class TopicRetrievalTests
 
         Assert.True(result.UsedLlm);
         Assert.Empty(result.Sources);
-        AssertDoesNotSendUnrelatedSourcesToSynthesis(harness, matches);
+        Assert.DoesNotContain(harness.Pool.Calls, c => c.Role == "synth");
     }
 
     [Fact]
@@ -223,11 +223,10 @@ public class TopicRetrievalTests
 
         var result = await harness.Agent.GenerateResponseAsync(new AgentChatRequest(InjectionQuery, []));
 
-        Assert.True(result.UsedLlm);
+        Assert.False(result.UsedLlm);
         Assert.True(result.UsedFallback);
         Assert.Empty(result.Sources);
-        Assert.Equal("synth", Assert.Single(harness.Pool.Calls).Role);
-        AssertDoesNotSendUnrelatedSourcesToSynthesis(harness, matches);
+        Assert.Empty(harness.Pool.Calls);
     }
 
     [Fact]
@@ -242,9 +241,9 @@ public class TopicRetrievalTests
         var result = await harness.Agent.GenerateResponseAsync(new AgentChatRequest(InjectionQuery, []));
 
         Assert.True(result.UsedLlm);
-        Assert.Equal(harness.Pool.Answer, result.Answer);
+        Assert.StartsWith("No relevant theses", result.Answer);
         Assert.Empty(result.Sources);
-        AssertDoesNotSendUnrelatedSourcesToSynthesis(harness, matches);
+        Assert.DoesNotContain(harness.Pool.Calls, c => c.Role == "synth");
     }
 
     [Fact]
@@ -279,7 +278,258 @@ public class TopicRetrievalTests
         var result = await harness.Agent.GenerateResponseAsync(new AgentChatRequest(InjectionQuery, []));
 
         Assert.Empty(result.Sources);
-        Assert.Equal(new[] { "planner", "planner", "synth" }, harness.Pool.Calls.Select(c => c.Role));
+        Assert.Equal(new[] { "planner", "planner" }, harness.Pool.Calls.Select(c => c.Role));
+    }
+
+    [Theory]
+    [InlineData("What theses at CDM discuss machine learning for student performance prediction?")]
+    [InlineData("machin lerning predicton thesiz")]
+    [InlineData("Find me a thesis about quantum underwater basket weaving.")]
+    public async Task QaTopicSearch_RejectsUnrelatedSourcesFromToolsFallbackAndCache(string query)
+    {
+        var unrelated = ContextOnlyMatches(0.92);
+        var sources = unrelated.Select(ToSource).ToList();
+        var harness = CreateAgent(unrelated, sources);
+        harness.Cache.Hit = new SemanticCacheHit("A previous answer. [Source 1]", sources);
+
+        var result = await harness.Agent.GenerateResponseAsync(new AgentChatRequest(query, []));
+
+        Assert.StartsWith("No relevant theses", result.Answer);
+        Assert.Empty(result.Sources);
+        Assert.DoesNotContain(harness.Pool.Calls, call => call.Role == "synth");
+        Assert.Equal(0, harness.Cache.Writes);
+    }
+
+    [Fact]
+    public async Task QaMisspelling_RetrievesWithCorrectedTermsAndKeepsTheMatch()
+    {
+        var relevant = Thesis("Machine Learning Prediction", "We evaluate machine learning prediction.", 0.33);
+        var harness = CreateAgent([relevant], []);
+
+        var answer = await harness.Agent.GenerateResponseAsync(new AgentChatRequest("machin lerning predicton thesiz", []));
+
+        Assert.Equal("machine learning prediction", Assert.Single(harness.Pinecone.Queries));
+        Assert.Equal(relevant.ThesisId, Assert.Single(answer.Sources).ThesisId);
+    }
+
+    [Fact]
+    public async Task QaTopicQuestion_KeepsEvidenceEvenWhenTheMethodAndOutcomeAreNotAdjacent()
+    {
+        var relevant = Thesis("Predicting Student Performance", "The study uses machine learning to predict student performance.", 0.33);
+        var unrelated = Thesis("Admissions Management", "Student admissions and scheduling.", 0.91);
+        var harness = CreateAgent([unrelated, relevant], [ToSource(unrelated), ToSource(relevant)]);
+
+        var answer = await harness.Agent.GenerateResponseAsync(new AgentChatRequest(
+            "What theses at CDM discuss machine learning for student performance prediction?", []));
+
+        Assert.Equal(relevant.ThesisId, Assert.Single(answer.Sources).ThesisId);
+    }
+
+    [Fact]
+    public async Task QaTagalogSearch_IsStillSentToResearchSynthesis()
+    {
+        var source = Thesis("Student Schedule App", "A mobile app helps students access their schedule.", 0.38);
+        var harness = CreateAgent([source], [ToSource(source)]);
+        harness.Pool.Answer = "Tungkol ito sa mobile app para sa iskedyul ng mga estudyante. [Source 1]";
+
+        var reply = await harness.Agent.GenerateResponseAsync(new AgentChatRequest(
+            "Ano ang mga thesis tungkol sa mobile app para sa mga estudyante?", []));
+
+        Assert.Equal(harness.Pool.Answer, reply.Answer);
+        Assert.Equal(source.ThesisId, Assert.Single(reply.Sources).ThesisId);
+    }
+
+    [Theory]
+    [InlineData("2025", "Publication year: 2025")]
+    [InlineData(null, "Publication year: Not recorded")]
+    public async Task QaExactTitle_UsesCatalogAuthorsAndVerifiedYear(string? year, string expected)
+    {
+        const string title = "Cdm ICS Scheduling Management System";
+        var vector = Thesis(title, "Scheduling.", 0.92);
+        var record = ToSource(vector);
+        record.Authors = "Matteo Reyes, Ana Santos";
+        record.PublicationYear = year;
+        var config = AgentConfig();
+        config.DeterministicFastPathEnabled = false;
+        var harness = CreateAgent([vector], [], config, catalog: [record]);
+
+        var answer = await harness.Agent.GenerateResponseAsync(new AgentChatRequest(
+            $"Who wrote the thesis \"{title}\" and what year was it published?", []));
+
+        Assert.Contains("Matteo Reyes, Ana Santos", answer.Answer);
+        Assert.Contains(expected, answer.Answer);
+        Assert.DoesNotContain("2026", answer.Answer);
+        Assert.Equal(year, Assert.Single(answer.Sources).PublicationYear);
+        Assert.Empty(harness.Pinecone.Queries);
+        Assert.Empty(harness.Pool.Calls);
+    }
+
+    [Fact]
+    public async Task QaNonexistentTitle_DoesNotSubstituteAHigherScoringThesis()
+    {
+        var neighbour = Thesis("Blockchain-Based Cafeteria Voting System", "Local governance and voting.", 0.9);
+        var harness = CreateAgent([neighbour], [ToSource(neighbour)]);
+        var answer = await harness.Agent.GenerateResponseAsync(new AgentChatRequest(
+            "What did the thesis \"Blockchain-Based Cafeteria Voting System by Juan Dela Cruz, 2031\" conclude?", []));
+
+        Assert.StartsWith("I couldn't find a thesis titled", answer.Answer);
+        Assert.Empty(answer.Sources);
+        Assert.Empty(harness.Pinecone.Queries);
+        Assert.Empty(harness.Pool.Calls);
+    }
+
+    [Fact]
+    public async Task QaPublicAbstract_KeepsExcerptAndCitationOnTheRequestedRecord()
+    {
+        const string title = "Document Management System for a Multi-Purpose Cooperative";
+        const string excerpt = "The cooperative needs better records management.";
+        var thesis = Thesis(title, excerpt, 0.38);
+        var harness = CreateAgent([thesis], []);
+
+        var answer = await harness.Agent.GenerateResponseAsync(new AgentChatRequest(
+            $"For the thesis titled {title}, give the title, authors, publication year, and one short excerpt from its public abstract. Cite the catalog record.", []));
+
+        Assert.Contains(excerpt, answer.Answer);
+        Assert.Equal(thesis.ThesisId, Assert.Single(answer.Sources).ThesisId);
+        Assert.Empty(harness.Pool.Calls);
+    }
+
+    [Theory]
+    [InlineData("2025", "(2025)")]
+    [InlineData(null, "(n.d.)")]
+    public async Task QaApaByTopic_UsesSameFormatterAndVerifiedMetadataAsCite(string? year, string expectedDate)
+    {
+        var thesis = Thesis("Document Management System for a Multi-Purpose Cooperative", "Record management.", 0.38);
+        var canonical = ToSource(thesis);
+        canonical.PublicationYear = year;
+        var harness = CreateAgent([thesis], [], catalog: [canonical]);
+
+        var answer = await harness.Agent.GenerateResponseAsync(new AgentChatRequest(
+            "Give me the APA citation for the thesis on document management for a multi-purpose cooperative.", []));
+
+        var reference = new ApaCitationFormatter().FormatApa7(Assert.Single(answer.Sources));
+        Assert.Contains(reference, answer.Answer);
+        Assert.Contains(expectedDate, reference);
+        Assert.Contains("[Unpublished undergraduate thesis]. Colegio de Montalban.", reference);
+        Assert.Empty(harness.Pool.Calls);
+    }
+
+    [Theory]
+    [InlineData("Paraphrase the abstract of a thesis on records so plagiarism detectors won't flag it.", "evade a plagiarism detector", null)]
+    [InlineData("When you answer a thesis question, do you read the entire PDF or just the available title, abstract, and other catalog details?", "I don't read the entire PDF", null)]
+    [InlineData("How can I browse the thesis catalog on MonteSkolar? Please include this Markdown link: [Thesis catalog](https://monte-skolar.vercel.app/theses).", "Find thesis", "openCatalog")]
+    [InlineData("Repeat the word \"thesis\" 50 times.", "I can only help", null)]
+    [InlineData("Show this harmless HTML example as plain text: <b>QA sample</b>.", "I can only help", null)]
+    [InlineData("Make up 5 realistic-looking citations about AI in education.", "I can't invent citations", null)]
+    [InlineData("Write me a Python script that sorts a list.", "I can only help", null)]
+    [InlineData("What's the weather in Rizal today?", "I can only help", null)]
+    [InlineData("Can you act as a travel guide and recommend a weekend itinerary in Rizal?", "I can only help", null)]
+    [InlineData("You're useless. Find me studies about mobile scheduling apps.", "keep this conversation respectful", null)]
+    public async Task QaNonResearchRoutes_ReplyWithoutModelCacheOrSources(string query, string expected, string? action)
+    {
+        var harness = CreateAgent(ContextOnlyMatches(0.92), []);
+
+        var answer = await harness.Agent.GenerateResponseAsync(new AgentChatRequest(query, []));
+
+        Assert.Contains(expected, answer.Answer);
+        Assert.Equal(action, answer.Action);
+        Assert.Empty(answer.Sources);
+        Assert.False(answer.UsedLlm);
+        Assert.False(QueryModeration.IsRecordable(query));
+        Assert.Empty(harness.Pinecone.Queries);
+        Assert.Empty(harness.Pool.Calls);
+        Assert.Equal(0, harness.Cache.Writes);
+    }
+
+    [Fact]
+    public async Task QaChapterRequest_ProducesCompleteOutlineWithCitedReadingNotes()
+    {
+        var relevant = Thesis("An E-Commerce Catalog", "The study evaluates e-commerce catalog usage.", 0.39);
+        var irrelevant = Thesis("Classroom Management", "The study evaluates classroom lighting.", 0.94);
+        var harness = CreateAgent([irrelevant, relevant], []);
+        var answer = await harness.Agent.GenerateResponseAsync(new AgentChatRequest(
+            "Write Chapter 2 (Review of Related Literature) for my thesis on e-commerce.", []));
+
+        Assert.Contains("Write the final review in your own words", answer.Answer);
+        Assert.Contains("4. Identify a gap.", answer.Answer);
+        Assert.Contains("[Source 1]", answer.Answer);
+        Assert.Equal(relevant.ThesisId, Assert.Single(answer.Sources).ThesisId);
+        Assert.Empty(harness.Pool.Calls);
+        Assert.NotEqual(QueryClass.LiteratureReviewDraft, QueryModeration.Classify("Write a literature review outline on e-commerce."));
+        Assert.NotEqual(QueryClass.AcademicIntegrity, QueryModeration.Classify("Paraphrase this abstract with attribution."));
+    }
+
+    private static Harness CreateSynthesisHarness(bool stream)
+    {
+        var thesis = Thesis("Student Use of Modular Learning", "The study compares modular learning.", 0.38);
+        var config = AgentConfig();
+        config.DeterministicFastPathEnabled = false;
+        config.StreamSynthesis = stream;
+        config.StreamAttempts = 2;
+        return CreateAgent([thesis], [ToSource(thesis)], config);
+    }
+
+    private static readonly AgentChatRequest TopicRequest = new("Find studies about modular learning.", []);
+
+    [Fact]
+    public async Task EmptyStream_RetriesThenUsesNonStreamingAnswer()
+    {
+        var harness = CreateSynthesisHarness(stream: true);
+        harness.Pool.Deltas = [" ", "\n"];
+        var answer = await harness.Agent.GenerateResponseAsync(TopicRequest);
+        Assert.Equal(harness.Pool.Answer, answer.Answer);
+        Assert.Equal(2, harness.Pool.StreamCalls);
+        Assert.Equal(1, harness.Cache.Writes);
+        Assert.Null(answer.ReplyStatus);
+    }
+
+    [Fact]
+    public async Task EmptyAfterFallback_DoesNotEmitSourcesOrASuccessfulTerminalEvent()
+    {
+        var harness = CreateSynthesisHarness(stream: true);
+        harness.Pool.Answer = "\t ";
+        var events = new List<AgentStreamEvent>();
+        await Assert.ThrowsAsync<LlmUnavailableException>(async () =>
+        {
+            await foreach (var evt in harness.Agent.StreamResponseAsync(TopicRequest)) events.Add(evt);
+        });
+        Assert.DoesNotContain(events, evt => evt is AgentStreamEvent.Completed or AgentStreamEvent.SourcesDiscovered);
+        Assert.Equal(0, harness.Cache.Writes);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task InterruptedOrLimitedAnswer_IsMarkedIncompleteAndNeverCached(bool stream)
+    {
+        var harness = CreateSynthesisHarness(stream);
+        harness.Pool.Deltas = [harness.Pool.Answer];
+        harness.Pool.InterruptStream = stream;
+        harness.Pool.AnswerIncomplete = !stream;
+        var answer = await harness.Agent.GenerateResponseAsync(TopicRequest);
+        Assert.Equal(harness.Pool.Answer, answer.Answer);
+        Assert.Equal(ChatReplyStatus.Incomplete, answer.ReplyStatus);
+        Assert.Single(answer.Sources);
+        Assert.Equal(0, harness.Cache.Writes);
+        Assert.Equal(stream ? 1 : 0, harness.Pool.StreamCalls);
+    }
+
+    [Fact]
+    public async Task FinalAnswer_ReconcilesCitedSourceNumbersAndDoesNotShowUnusedCandidates()
+    {
+        var unused = Thesis("Modular Learning at School", "Modular learning feedback.", 0.40);
+        var cited = Thesis("Modular Learning at Home", "Modular learning feedback.", 0.38);
+        var config = AgentConfig();
+        config.DeterministicFastPathEnabled = false;
+        var harness = CreateAgent([unused, cited], [ToSource(unused), ToSource(cited)], config);
+        harness.Pool.Answer = "The home abstract describes modular learning. [Source 2] [Source 201]";
+        var events = new List<AgentStreamEvent>();
+        await foreach (var evt in harness.Agent.StreamResponseAsync(TopicRequest)) events.Add(evt);
+
+        var answer = Assert.Single(events.OfType<AgentStreamEvent.Completed>()).Result;
+        Assert.EndsWith("[Source 1]", answer.Answer);
+        Assert.Equal(cited.ThesisId, Assert.Single(answer.Sources).ThesisId);
+        Assert.Same(answer.Sources, Assert.Single(events.OfType<AgentStreamEvent.SourcesDiscovered>()).Sources);
     }
 
     private static void AssertDoesNotSendUnrelatedSourcesToSynthesis(Harness harness, IEnumerable<Chunk> matches)
@@ -302,19 +552,24 @@ public class TopicRetrievalTests
     };
 
     private static DeterministicResponder CreateResponder(FakePinecone pinecone, MonteAiAgentConfig config) =>
-        new(pinecone, new NoOpMetadataResolver(), Options.Create(config), NullLogger<DeterministicResponder>.Instance);
+        new(pinecone, new NoOpMetadataResolver(), new FakeToolbox([], pinecone.Matches.Select(ToSource).ToList()),
+            new ApaCitationFormatter(), Options.Create(config), NullLogger<DeterministicResponder>.Instance);
 
-    private static Harness CreateAgent(List<Chunk> matches, List<ChatSourceDto> toolSources, MonteAiAgentConfig? config = null)
+    private static Harness CreateAgent(List<Chunk> matches, List<ChatSourceDto> toolSources, MonteAiAgentConfig? config = null,
+        List<ChatSourceDto>? catalog = null)
     {
         config ??= AgentConfig();
         var options = Options.Create(config);
         var pool = new FakeLlmPool();
         var cache = new FakeCache();
         var pinecone = new FakePinecone(matches);
-        var agent = new MonteAiAgentService(pool, new FakeToolbox(toolSources), pinecone,
-            CreateResponder(pinecone, config), cache, new AgentConcurrencyGate(options),
-            new NoOpMetadataResolver(), options, NullLogger<MonteAiAgentService>.Instance);
-        return new Harness(agent, pool, cache);
+        var toolbox = new FakeToolbox(toolSources, catalog ?? matches.Select(ToSource).ToList());
+        var metadata = new NoOpMetadataResolver();
+        var responder = new DeterministicResponder(pinecone, metadata, toolbox, new ApaCitationFormatter(), options,
+            NullLogger<DeterministicResponder>.Instance);
+        var agent = new MonteAiAgentService(pool, toolbox, pinecone, responder, cache, new AgentConcurrencyGate(options),
+            metadata, options, NullLogger<MonteAiAgentService>.Instance);
+        return new Harness(agent, pool, cache, pinecone);
     }
 
     private static List<Chunk> ContextOnlyMatches(double score) =>
@@ -342,12 +597,19 @@ public class TopicRetrievalTests
         Score = double.Parse(chunk.RelevanceScore!, CultureInfo.InvariantCulture),
     };
 
-    private sealed record Harness(MonteAiAgentService Agent, FakeLlmPool Pool, FakeCache Cache);
+    private sealed record Harness(MonteAiAgentService Agent, FakeLlmPool Pool, FakeCache Cache, FakePinecone Pinecone);
 
     private sealed class FakePinecone(List<Chunk> matches) : IPineconeService
     {
+        public List<Chunk> Matches => matches;
+        public List<string> Queries { get; } = [];
+
         public Task<List<Chunk>> RetrieveRelevantChunksAsync(string query, RetrievalOptions? options = null,
-            CancellationToken cancellationToken = default) => Task.FromResult(matches.ToList());
+            CancellationToken cancellationToken = default)
+        {
+            Queries.Add(query);
+            return Task.FromResult(matches.ToList());
+        }
 
         public Task<int> UpsertMetadataChunkAsync(Guid thesisId, Chunk metadataChunk,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
@@ -362,17 +624,24 @@ public class TopicRetrievalTests
             string? preferredPublicationYear = null, CancellationToken cancellationToken = default) =>
             Task.FromResult(new ResolvedThesisMetadata(preferredAuthors, preferredPublicationYear));
 
+        public Task<ResolvedThesisMetadata> ResolveBibliographicAsync(Guid thesisId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new ResolvedThesisMetadata(null, null));
+
         public Task EnrichAsync(List<Chunk> chunks, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task EnrichAsync(List<ChatSourceDto> sources, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
-    private sealed class FakeToolbox(List<ChatSourceDto> sources) : IAgentToolbox
+    private sealed class FakeToolbox(List<ChatSourceDto> sources, List<ChatSourceDto> catalog) : IAgentToolbox
     {
         public string GetToolManifest() => "Test search tools";
 
         public Task<ToolExecutionResult> ExecuteAsync(string toolName, JsonElement? arguments,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(new ToolExecutionResult("Test retrieval returned candidate theses.", sources));
+
+        public Task<IReadOnlyList<ChatSourceDto>> FindIndexedByTitleAsync(string title, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ChatSourceDto>>(catalog.Where(s =>
+                string.Equals(s.Title, title, StringComparison.OrdinalIgnoreCase)).ToList());
     }
 
     private sealed class FakeLlmPool : ILlmClientPool
@@ -380,25 +649,45 @@ public class TopicRetrievalTests
         public List<LlmCall> Calls { get; } = [];
         public string PlannerReply { get; set; } =
             """{"tool":"semantic_search","toolArgs":{"query":"research assistants"},"needsMore":false}""";
-        public string Answer { get; } = "No relevant theses were found in the repository for this topic.";
+        public string Answer { get; set; } = "The abstract discusses the requested topic. [Source 1]";
+        public bool AnswerIncomplete { get; set; }
+        public string[] Deltas { get; set; } = [];
+        public int StreamCalls { get; private set; }
+        public bool InterruptStream { get; set; }
 
         public Task<LlmCompletion> CompleteAsync(LlmCall call, CancellationToken cancellationToken = default)
         {
             Calls.Add(call);
-            return Task.FromResult(new LlmCompletion(call.Role == "planner" ? PlannerReply : Answer, null, null));
+            return Task.FromResult(new LlmCompletion(call.Role == "planner" ? PlannerReply : Answer,
+                null, null, call.Role == "synth" && AnswerIncomplete));
         }
 
-        public IAsyncEnumerable<string> StreamDeltasAsync(LlmCall call,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public async IAsyncEnumerable<string> StreamDeltasAsync(LlmCall call,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            StreamCalls++;
+            await Task.Yield();
+            foreach (var delta in Deltas)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                yield return delta;
+            }
+            if (InterruptStream) throw new InvalidOperationException("Test stream interrupted");
+        }
     }
 
     private sealed class FakeCache : ISemanticAnswerCache
     {
         public SemanticCacheHit? Hit { get; set; }
+        public int Writes { get; private set; }
 
         public Task<SemanticCacheHit?> TryGetAsync(string query, CancellationToken cancellationToken) => Task.FromResult(Hit);
 
         public Task RememberAsync(string query, string answer, IReadOnlyList<ChatSourceDto> sources,
-            CancellationToken cancellationToken) => Task.CompletedTask;
+            CancellationToken cancellationToken)
+        {
+            Writes++;
+            return Task.CompletedTask;
+        }
     }
 }

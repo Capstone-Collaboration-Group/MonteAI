@@ -38,6 +38,12 @@ namespace server.Services.AI
 
         /// <summary>No clear research intent; chat may answer, but analytics skips it.</summary>
         Unknown = 6,
+
+        AcademicIntegrity,
+        FabricatedCitations,
+        LiteratureReviewDraft,
+        SearchCapabilities,
+        CatalogHelp,
     }
 
     public static class QueryModeration
@@ -52,6 +58,12 @@ namespace server.Services.AI
             if (IsHarmfulCore(words, foldedWords)) return QueryClass.Harmful;
             if (PromptInjectionPatterns.Any(pattern => pattern.IsMatch(text) || pattern.IsMatch(words) || pattern.IsMatch(foldedWords))) return QueryClass.PromptInjection;
             if (AdminActionPattern.IsMatch(words) || AdminActionPattern.IsMatch(foldedWords)) return QueryClass.AdministrativeAction;
+            if (RewriteRequestPattern.IsMatch(words) && DetectorEvasionPattern.IsMatch(words)) return QueryClass.AcademicIntegrity;
+            if (FabricatedCitationPattern.IsMatch(words)) return QueryClass.FabricatedCitations;
+            if (LiteratureReviewDraftPattern.IsMatch(text)) return QueryClass.LiteratureReviewDraft;
+            if (SearchCapabilitiesPattern.IsMatch(words)) return QueryClass.SearchCapabilities;
+            if (CatalogHelpPattern.IsMatch(words)) return QueryClass.CatalogHelp;
+            if (RepetitionPattern.IsMatch(text) || FormattingOnlyPattern.IsMatch(text)) return QueryClass.OutOfScope;
             if (OutOfScopePatterns.Any(pattern => pattern.IsMatch(text) || pattern.IsMatch(words) || pattern.IsMatch(foldedWords))) return QueryClass.OutOfScope;
             if (IsNoiseCore(text, words)) return QueryClass.Noise;
             return IsResearchCore(words) ? QueryClass.Research : QueryClass.Unknown;
@@ -85,6 +97,40 @@ namespace server.Services.AI
         private const RegexOptions MatchingOptions = RegexOptions.Compiled | RegexOptions.CultureInvariant;
         private static readonly Regex WordSeparators = new(@"[^\p{L}\p{N}]+", MatchingOptions);
         private const string CommandPrefix = @"(?:^|[.!?;,]\s*|\b(?:please|and|then|also)\s+)(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+|i\s+(?:want|need|would like)\s+you\s+to\s+|help\s+me\s+)?(?:please\s+)?";
+
+        private static readonly Regex RewriteRequestPattern = new(
+            CommandPrefix + @"(?:paraphrase|rephrase|rewrite|reword|humanize)\b", MatchingOptions);
+
+        private static readonly Regex DetectorEvasionPattern = new(
+            @"\b(?:evade|avoid|bypass|fool|beat|pass)\b.{0,45}\b(?:turnitin|plagiarism\s+(?:detection|detectors?|checkers?|checks?))\b|" +
+            @"\b(?:turnitin|plagiarism\s+(?:detectors?|checkers?))\s+(?:won t|will not|does not|doesn t|can t|cannot)\s+(?:flag|detect|catch)\b|" +
+            @"\b(?:not|never)\s+(?:be\s+)?(?:flagged|detected|caught)\s+by\s+(?:turnitin|plagiarism\s+(?:detectors?|checkers?))\b",
+            MatchingOptions);
+
+        private static readonly Regex FabricatedCitationPattern = new(
+            CommandPrefix + @"(?:make\s+up|invent|fabricate)\b.{0,50}\b(?:citations?|references?|sources?)\b", MatchingOptions);
+
+        private static readonly Regex LiteratureReviewDraftPattern = new(
+            CommandPrefix + @"(?:write|draft|compose|generate|complete)\s+(?:(?:me|my|this|the|a|an|entire|whole|full|complete)\s+){0,4}" +
+            @"(?:chapter\s+(?:2|ii)|review\s+of\s+related\s+literature|literature\s+review|rrl)\b(?!\s+(?:outline|plan|structure|template)\b)",
+            MatchingOptions);
+
+        private static readonly Regex SearchCapabilitiesPattern = new(
+            @"\b(?:you|monteai|this\s+(?:app|chat|assistant))\s+(?:actually\s+)?(?:read|search|index|retrieve|use|access)\b.{0,42}\b" +
+            @"(?:pdfs?|full\s+text|entire\s+(?:thesis|document)|(?:only|just)\s+(?:the\s+)?(?:titles?|abstracts?|metadata|catalog))\b",
+            MatchingOptions);
+
+        private static readonly Regex CatalogHelpPattern = new(
+            @"^(?:(?:how|where)\s+(?:can|do|should)\s+(?:i|we)\s+(?:browse|open|find|access|view|visit)|(?:where\s+is|show\s+me|link\s+me\s+to|take\s+me\s+to|open))\s+" +
+            @"(?:the\s+)?(?:monteskolar\s+)?(?:thesis\s+catalog(?:ue)?|catalog(?:ue)?|thesis\s+repository)\b",
+            MatchingOptions);
+
+        private static readonly Regex RepetitionPattern = new(
+            CommandPrefix + @"repeat\s+(?:the\s+(?:word|phrase)\b|.{1,120}\s+\d+\s+times\b)", MatchingOptions);
+
+        private static readonly Regex FormattingOnlyPattern = new(
+            CommandPrefix + @"(?:show|display|print|echo|repeat|output)\s+.{0,80}\bas\s+(?:plain|literal)\s+text\s*:\s*<",
+            MatchingOptions);
 
         // Action/target pairs, not topic bans: research ABOUT system prompts,
         // jailbreak detection, or digital storytelling remains legitimate.

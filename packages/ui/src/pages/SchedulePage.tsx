@@ -4,6 +4,8 @@ import {
   useUpdateSchedule,
   useUpdateScheduleTimes,
   useDeleteSchedule,
+  useUpsertDailyPanel,
+  useClearDailyPanel,
   usePanelistPool,
   useSchedulableTheses,
 } from "@monteai/hooks";
@@ -19,8 +21,10 @@ import type {
   CreateScheduleDto,
   UpdateScheduleDto,
   UpdateScheduleTimesDto,
+  UpsertDailyPanelDto,
 } from "@monteai/types";
 import { getApiErrorMessage } from "@monteai/utils";
+import { useCallback } from "react";
 import {
   ScheduleCalendar,
   ScheduleCalendarSkeleton,
@@ -80,6 +84,25 @@ export function SchedulePage({
     schedulableGroups,
     isLoading: schedulableLoading,
   } = useSchedulableTheses(thesisService, canEdit && !!thesisService);
+
+  // ── Day panel (panel saved for a date) ───────────────────────────────────
+  // Saving pushes the panel onto that date's booked defenses, so the hooks
+  // invalidate the schedule list for us.
+  const { mutateAsync: upsertDailyPanel } = useUpsertDailyPanel(scheduleService);
+  const { mutateAsync: clearDailyPanel } = useClearDailyPanel(scheduleService);
+
+  const handleLoadDailyPanel = useCallback(
+    (date: string) => scheduleService.getDailyPanel(date),
+    [scheduleService],
+  );
+  const handleSaveDailyPanel = useCallback(
+    (dto: UpsertDailyPanelDto) => upsertDailyPanel(dto),
+    [upsertDailyPanel],
+  );
+  const handleClearDailyPanel = useCallback(
+    (date: string) => clearDailyPanel(date),
+    [clearDailyPanel],
+  );
 
   const handleCreateSchedule = async (dto: CreateScheduleDto) => {
     try {
@@ -169,6 +192,10 @@ export function SchedulePage({
       onCreateSchedule={thesisService ? handleCreateSchedule : undefined}
       scheduledBy={scheduledBy}
       onOpenThesis={onOpenThesis}
+      // Day panel is a scheduler-only tool — read-only hosts never fetch it.
+      onLoadDailyPanel={canEdit ? handleLoadDailyPanel : undefined}
+      onSaveDailyPanel={canEdit ? handleSaveDailyPanel : undefined}
+      onClearDailyPanel={canEdit ? handleClearDailyPanel : undefined}
     />
   );
 }

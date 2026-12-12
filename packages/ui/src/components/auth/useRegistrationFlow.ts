@@ -13,7 +13,7 @@ import { PRIVACY_NOTICE_VERSION, TERMS_AND_CONDITIONS_VERSION, type Registration
 import { FACULTY_EMAIL_DOMAIN, isInstitutionalStudentEmail, isValidEmailForRole, toRegistrationDraft } from "@monteai/utils";
 import { clearPendingRegistration, getActivePendingRegistration, savePendingRegistration, subscribePendingRegistration,
   type PendingRegistration } from "./pendingRegistration";
-import { instituteLabel, normalizeInstitute, normalizeProgram, programLabel, PROGRAM_INSTITUTE } from "./registrationOptions";
+import { INSTITUTE_OPTIONS, instituteLabel, normalizeInstitute, normalizeProgram, programsForInstitute, PROGRAM_INSTITUTE } from "./registrationOptions";
 import { BROWSER_CAPTURE_TIMEOUT_MS, BrowserMemoryCameraError, createBrowserMemoryCameraSession,
   type BrowserMemoryCameraSession } from "./idCapture/browserMemoryCamera";
 import { awaitBrowserSignupCleanup, retireStudentSignupFlow } from "./idCapture/signupCleanup";
@@ -53,6 +53,12 @@ export function currentRegistrationConsent(draft: RegistrationDraft): boolean {
     draft.termsAccepted && draft.termsVersion === TERMS_AND_CONDITIONS_VERSION;
 }
 
+function studentAcademicProblem(institute: string, program: string | undefined): string | null {
+  if (!INSTITUTE_OPTIONS.some(option => option.value === institute)) return "Please select a current institute.";
+  if (!programsForInstitute(institute).some(option => option.value === program)) return "Please select a current program for your institute.";
+  return null;
+}
+
 export function registrationFormProblem(form: RegistrationFields, privacy: boolean, terms: boolean, ownedAccount: boolean): string | null {
   if (!privacy) return "Please read and accept the privacy notice to create an account.";
   if (!terms) return "Please read and accept the terms and conditions to create an account.";
@@ -68,7 +74,8 @@ export function registrationFormProblem(form: RegistrationFields, privacy: boole
   if (!form.institute || form.institute.length > 100) return "Please select your institute.";
   if (form.role === "Student") {
     if (!/^\d{2}-\d{5}$/.test(form.studentNumber)) return "Student number must be exactly NN-NNNNN, including leading zeros (for example, 00-00123).";
-    if (!form.program || form.program.length > 100) return "Please select a program.";
+    const academicProblem = studentAcademicProblem(form.institute, form.program);
+    if (academicProblem) return academicProblem;
     if (!/^[1-4]$/.test(form.year)) return "Select a year level from 1 to 4.";
     if (!/^[A-Za-z]$/.test(form.section)) return "Section must be a single letter.";
   }
@@ -79,13 +86,24 @@ function payloadFor(form: RegistrationFields, uid: string, privacy: boolean, ter
   const draft = toRegistrationDraft({
     id: uid, email: form.email.trim(), firstName: form.firstName.trim(), lastName: form.lastName.trim(),
     middleInitial: form.middleInitial || undefined, suffix: form.suffix.trim() || undefined, role: form.role,
-    institute: instituteLabel(form.institute),
+    institute: form.role === "Student" ? form.institute : instituteLabel(form.institute),
     privacyNoticeAccepted: privacy, privacyNoticeVersion: PRIVACY_NOTICE_VERSION, termsAccepted: terms, termsVersion: TERMS_AND_CONDITIONS_VERSION,
-    ...(form.role === "Student" ? { studentNumber: form.studentNumber, position: "Member", program: programLabel(form.program),
+    ...(form.role === "Student" ? { studentNumber: form.studentNumber, position: "Member", program: form.program,
       yearLevel: Number(form.year), section: form.section } : {}),
   });
   if (!draft) throw new RegistrationError("invalid_request");
   return draft;
+}
+
+function getPendingSignup(): PendingRegistration | null {
+  const saved = getActivePendingRegistration();
+  if (saved?.payload.role !== "Student") return saved;
+  // Normalize recognized labels before binding the draft, without rewriting storage.
+  const { payload } = saved;
+  return { ...saved, payload: {
+    ...payload, institute: normalizeInstitute(payload.institute),
+    program: payload.program === undefined ? undefined : normalizeProgram(payload.program),
+  } };
 }
 
 function matchesAccount(draft: RegistrationDraft, user: User | null): boolean {
@@ -297,6 +315,8 @@ export function useRegistrationFlow(props: RegistrationFormProps) {
       return;
     }
     if (draft.role === "Student") {
+      const academicProblem = studentAcademicProblem(draft.institute, draft.program);
+      if (academicProblem) { hydrateForm(draft); goPhase("form"); setMessage({ type: "error", text: academicProblem }); return; }
       try { requireStudentSignupDraft(draft); }
       catch (error) { hydrateForm(draft); goPhase("form"); setMessage({ type: "error", text: sanitizeRegistrationError(error).message }); return; }
       if (!isInstitutionalStudentEmail(draft.email)) {
@@ -395,7 +415,7 @@ export function useRegistrationFlow(props: RegistrationFormProps) {
   }, [auth, goPhase, invalidate, setPending]);
 
   useEffect(() => subscribePendingRegistration(() => {
-    const next = getActivePendingRegistration();
+    const next = getPendingSignup();
     if (!pending.current || JSON.stringify(next) === JSON.stringify(pending.current)) return;
     invalidate(true);
     setPending(null);
@@ -407,7 +427,7 @@ export function useRegistrationFlow(props: RegistrationFormProps) {
     const work = signupWork.current;
     if (authLoading || !user || !work || work.getState().busy || work.getState().blocked || resetting.current ||
       submitting.current || !activeRef.current || pending.current || phaseRef.current !== "form") return;
-    const restored = getActivePendingRegistration();
+    const restored = getPendingSignup();
     if (!restored || !matchesAccount(restored.payload, auth.currentUser) || restored.uid !== user.uid) return;
     const current = auth.currentUser;
     if (!current) return;
@@ -417,7 +437,7 @@ export function useRegistrationFlow(props: RegistrationFormProps) {
     const canRestore = (signal?: AbortSignal) => !cancelled && mounted.current && activeRef.current && epoch === revision.current &&
       !signal?.aborted && !submitting.current && !resetting.current && !pending.current && phaseRef.current === "form" &&
       matchesAccount(restored.payload, auth.currentUser) && !propsRef.current.lifetimeSignal?.aborted &&
-      JSON.stringify(getActivePendingRegistration()) === JSON.stringify(restored);
+      JSON.stringify(getPendingSignup()) === JSON.stringify(restored);
     const hydrateRestored = () => {
       setPending(restored);
       hydrateForm(restored.payload);

@@ -49,25 +49,18 @@ export function instituteLabel(code: string): string {
   return INSTITUTE_OPTIONS.find((option) => option.value === code)?.label ?? code;
 }
 
-export function programLabel(code: string): string {
-  return PROGRAM_OPTIONS.find((option) => option.value === code)?.label ?? code;
-}
+const INSTITUTE_ALIASES = new Map([
+  ["Institute of Teaching Education", "ITE"],
+]);
+
+const PROGRAM_ALIASES = new Map([
+  ["BS Information Technology", "BSIT"],
+]);
 
 export function normalizeInstitute(value: string): string {
-  const aliases: Record<string, string> = {
-    "Institute of Computing Studies": "ICS",
-    "Institute of Computer Studies": "ICS",
-    "Institute of Teaching Education": "ITE",
-    "Institute of Teacher Education": "ITE",
-  };
-  return INSTITUTE_OPTIONS.find((option) => option.label === value)?.value ?? aliases[value] ?? value;
+  return INSTITUTE_OPTIONS.find((option) => option.label === value)?.value ?? INSTITUTE_ALIASES.get(value) ?? value;
 }
 
 export function normalizeProgram(value: string): string {
-  const aliases: Record<string, string> = {
-    "BS Information Technology": "BSIT",
-    "BS Computer Science": "BSCPE",
-    "BS Data Science": "BSCPE",
-  };
-  return PROGRAM_OPTIONS.find((option) => option.label === value)?.value ?? aliases[value] ?? value;
+  return PROGRAM_OPTIONS.find((option) => option.label === value)?.value ?? PROGRAM_ALIASES.get(value) ?? value;
 }

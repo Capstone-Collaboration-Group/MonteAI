@@ -501,6 +501,14 @@ export function ThesisPDFViewerPage({
   );
   const { mutateAsync: createSchedule } = useCreateSchedule(scheduleService);
   const scheduledBy = user?.displayName ?? user?.email ?? "";
+  // Same gate as the panelist pool: only schedulers (Admin / Program Head)
+  // open the schedule modal, so only they ever fetch a date's day panel.
+  const canLoadDayPanel =
+    canSchedule && (effectiveRole === "admin" || effectiveRole === "program_head");
+  const handleLoadDailyPanel = useCallback(
+    (date: string) => scheduleService.getDailyPanel(date),
+    [scheduleService],
+  );
 
   const reads = [thesisQuery, versionsQuery, fileQuery];
   const failedRead = reads.find((query) => query.isError);
@@ -578,6 +586,7 @@ export function ThesisPDFViewerPage({
         panelistPool={panelistPool ?? []}
         scheduledBy={scheduledBy}
         onConfirmSchedule={(payload) => createSchedule(payload)}
+        onLoadDailyPanel={canLoadDayPanel ? handleLoadDailyPanel : undefined}
         canSchedule={canSchedule}
       />
 

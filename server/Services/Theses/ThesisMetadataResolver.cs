@@ -78,6 +78,14 @@ namespace server.Services.Theses
                 preferredYear ?? source.FirestoreYear ?? source.SubmittedYear);
         }
 
+        public async Task<ResolvedThesisMetadata> ResolveBibliographicAsync(Guid thesisId, CancellationToken cancellationToken = default)
+        {
+            var source = await GetSourcesAsync(thesisId, cancellationToken);
+            var year = NotEmpty(source.FirestoreYear);
+            return new ResolvedThesisMetadata(source.FirestoreAuthors ?? source.GroupAuthors,
+                year is { Length: 4 } && int.TryParse(year, out var value) && value is >= 1900 and <= 2099 ? year : null);
+        }
+
         public async Task EnrichAsync(List<Chunk> chunks, CancellationToken cancellationToken = default)
         {
             if (chunks.Count == 0) return;

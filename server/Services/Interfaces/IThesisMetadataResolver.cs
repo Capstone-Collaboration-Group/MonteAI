@@ -25,6 +25,9 @@ namespace server.Services.Interfaces
             string? preferredPublicationYear = null,
             CancellationToken cancellationToken = default);
 
+        /// <summary>Resolve the citation identity without treating a submission date as publication.</summary>
+        Task<ResolvedThesisMetadata> ResolveBibliographicAsync(Guid thesisId, CancellationToken cancellationToken = default);
+
         /// <summary>Fills only the missing Authors/PublicationYear of retrieved chunks.</summary>
         Task EnrichAsync(List<Chunk> chunks, CancellationToken cancellationToken = default);
 

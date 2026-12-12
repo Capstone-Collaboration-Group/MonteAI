@@ -7,6 +7,8 @@ import type {
   UpdateScheduleTimesDto,
   PanelistType,
   PanelistScheduleResponseDto,
+  DailyPanelResponseDto,
+  UpsertDailyPanelDto,
 } from "@monteai/types";
 
 function delay(ms: number) {
@@ -154,6 +156,9 @@ function buildSeed(): ScheduleResponseDto[] {
 const schedules = new Map<string, ScheduleResponseDto>();
 buildSeed().forEach((s) => schedules.set(s.scheduleId, s));
 
+// Day panels keyed by date (yyyy-mm-dd) — the rail's saved "panel for today".
+const dailyPanels = new Map<string, DailyPanelResponseDto>();
+
 // groupId → scheduleId for mock-created schedules. The live server stores
 // Thesis.GroupId ↔ Schedule.GroupId; the mock keeps the same link so the
 // schedulable-pending panel drops a group as soon as it is booked.
@@ -242,5 +247,48 @@ export const mockScheduleService: ScheduleService = {
     await delay(200);
     scheduleGroupIds.delete(scheduleId);
     return schedules.delete(scheduleId);
+  },
+
+  // ── Day panel (panel assigned to a whole date) ──────────────────────────
+  async getDailyPanel(date: string) {
+    await delay(150);
+    return dailyPanels.get(date) ?? null;
+  },
+
+  async upsertDailyPanel(dto: UpsertDailyPanelDto) {
+    await delay(300);
+    if (!dto.date || dto.panelists.length < 3) return false;
+
+    const panelists = dto.panelists.map((p) => ({
+      panelistId: p.panelistId,
+      panelistType: p.panelistType,
+      role: p.role ?? null,
+      panelistName: p.panelistId,
+    }));
+
+    dailyPanels.set(dto.date, { date: dto.date, panelists });
+
+    // Mirror the server: saving a day panel also replaces the panelists on
+    // every defense already booked that date.
+    for (const schedule of schedules.values()) {
+      if (schedule.date !== dto.date) continue;
+      schedules.set(schedule.scheduleId, {
+        ...schedule,
+        panelists: panelists.map((p) => ({
+          scheduleId: schedule.scheduleId,
+          panelistId: p.panelistId,
+          panelistType: p.panelistType,
+          role: p.role ?? undefined,
+          createdAt: new Date().toISOString(),
+        })),
+      });
+    }
+    return true;
+  },
+
+  async deleteDailyPanel(date: string) {
+    await delay(200);
+    // Default-only: booked defenses keep the panel they were given.
+    return dailyPanels.delete(date);
   },
 };

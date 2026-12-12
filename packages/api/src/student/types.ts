@@ -9,6 +9,11 @@ export interface StudentDirectoryParams {
     search?: string;
     /** Restrict results to a single program. */
     program?: string;
+    /**
+     * Exact-match mode. When true, only a complete full name or complete
+     * student number is returned, and an empty search returns nothing.
+     */
+    exact?: boolean;
 }
 
 export interface StudentService { 

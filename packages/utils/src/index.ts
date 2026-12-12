@@ -5,6 +5,7 @@ export * from "./phtDate";
 export * from "./truncate";
 export * from "./cn";
 export * from "./fullNameHelper";
+export * from "./studentLookup";
 export * from "./emailRules";
 export * from "./registrationDraft";
 export * from "./registrationReceipt";

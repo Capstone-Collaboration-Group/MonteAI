@@ -13,6 +13,7 @@ namespace server.Services.Schedules
     public class ScheduleService: IScheduleService
     {
         private readonly IScheduleRepository _repo;
+        private readonly IDailyPanelRepository _dailyPanelRepo;
         private readonly IMapper _mapper;
         private readonly IFacultyRepository _facultyRepo;
         private readonly IProgramHeadRepository _programHeadRepo;
@@ -23,6 +24,7 @@ namespace server.Services.Schedules
 
         public ScheduleService(
             IScheduleRepository repo,
+            IDailyPanelRepository dailyPanelRepo,
             IMapper mapper,
             IFacultyRepository facultyRepo,
             IProgramHeadRepository programHeadRepo,
@@ -32,6 +34,7 @@ namespace server.Services.Schedules
             ILogger<ScheduleService> logger)
         {
             _repo = repo;
+            _dailyPanelRepo = dailyPanelRepo;
             _mapper = mapper;
             _facultyRepo = facultyRepo;
             _programHeadRepo = programHeadRepo;
@@ -191,6 +194,22 @@ namespace server.Services.Schedules
                 createDto.StartTime == default ||
                 createDto.EndingTime == default)
                 return false;
+
+            // No panel on the payload → the day panel for this date is the
+            // panel (the rail sends its selection explicitly; this fallback
+            // covers API callers and keeps one source of truth per date).
+            if (createDto.Panelists.Count == 0)
+            {
+                var dayPanel = await _dailyPanelRepo.GetByDateAsync(createDto.Date);
+                if (dayPanel.Count == 0) return false;
+
+                createDto.Panelists = dayPanel.Select(row => new CreatePanelistEntryDto
+                {
+                    PanelistId = row.PanelistId,
+                    PanelistType = row.PanelistType.ToString(),
+                    Role = row.Role,
+                }).ToList();
+            }
 
             var createSchedule = _mapper.Map<Schedule>(createDto);
             createSchedule.Panelists = createDto.Panelists

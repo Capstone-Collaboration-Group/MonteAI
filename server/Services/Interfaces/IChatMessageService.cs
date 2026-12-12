@@ -17,7 +17,9 @@ namespace server.Services.Interfaces
         Task<ChatMessageResponseDto> CreateAsync(
             CreateChatMessageDto dto,
             string sessionId,
-            IReadOnlyList<ChatSourceDto>? sources = null);
+            IReadOnlyList<ChatSourceDto>? sources = null,
+            string? replyStatus = null,
+            string? action = null);
 
         /// <summary>
         /// Loads the session's prior turns (oldest-first, capped) as

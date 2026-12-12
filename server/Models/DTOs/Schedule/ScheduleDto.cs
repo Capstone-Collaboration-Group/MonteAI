@@ -24,8 +24,13 @@ namespace server.Models.DTOs.Schedule
         public string RoomVenue { get; set; } = string.Empty;
 
         public string? AdditionalInformation { get; set; }
-        [Required]
-        [MinLength(1, ErrorMessage = "At least 3 panelist is required for a defense schedule")]
+
+        /// <summary>
+        /// The defense panel. May come in empty (or omitted): the service then
+        /// falls back to the day panel saved for <see cref="Date"/>, and only
+        /// rejects the create when neither exists — so an API drop without an
+        /// explicit panel still honors "the panel for that day".
+        /// </summary>
         public List<CreatePanelistEntryDto> Panelists { get; set; } = [];
 
         /// <summary>

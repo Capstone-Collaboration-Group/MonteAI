@@ -47,7 +47,8 @@ namespace server.Services.AI
     public sealed record LlmCompletion(
         string Text,
         int? InputTokens,
-        int? OutputTokens);
+        int? OutputTokens,
+        bool IsIncomplete = false);
 
     public interface ILlmBackend
     {

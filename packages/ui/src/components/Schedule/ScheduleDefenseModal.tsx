@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { Modal, ModalHeader } from "../common/Modal";
 import { Button } from "../Button";
 import { ConfirmDialog } from "../common/ConfirmDialog";
@@ -6,7 +6,10 @@ import { showToast } from "../common";
 import { getApiErrorMessage } from "@monteai/utils";
 import type {
   CreateScheduleDto,
+  DailyPanelResponseDto,
+  DailyPanelistDto,
   PanelistCandidate,
+  PanelistType,
   PanelRole,
 } from "@monteai/types";
 import {
@@ -31,6 +34,13 @@ interface ScheduleDefenseModalProps {
   };
   scheduledBy: string;
   panelistPool?: PanelistCandidate[]
+  /**
+   * Loads the defense panel saved for a whole DATE (the schedule page's day
+   * panel). When the picked date has one, the modal prefills its panelists —
+   * until the user edits the panel themselves. Omitted on hosts that don't
+   * expose day panels, which keeps the modal purely manual.
+   */
+  onLoadDailyPanel?: (date: string) => Promise<DailyPanelResponseDto | null>;
   /** May return a promise — the modal stays open (with a toast) when it rejects. */
   onConfirm: (data: CreateScheduleDto) => void | Promise<unknown>;
 }
@@ -62,6 +72,65 @@ interface ScheduledPanelist {
   candidate: PanelistCandidate;
 }
 
+/** Server enum ("ProgramHead") → the pool's lowercase display type. */
+const DAY_PANEL_TYPE_TO_POOL: Record<PanelistType, PanelistCandidate["panelistType"]> = {
+  Faculty:     "faculty",
+  ProgramHead: "program-head",
+  Admin:       "admin",
+  Panelist:    "panelist",
+  Guest:       "guest",
+};
+
+/** Any stored role (null/legacy) → one the modal can display and re-save. */
+function normalizeDayPanelRole(role?: string | null): PanelRole {
+  return role === "Panel Chairperson" || role === "Capstone Adviser"
+    ? role
+    : "Panel Member";
+}
+
+/** "Thu, Dec 17" for a `yyyy-mm-dd` date. */
+function formatDayPanelDate(dateKey: string): string {
+  return new Date(`${dateKey}T00:00:00`).toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+/**
+ * A saved day-panel entry → a row this modal can render and submit. The
+ * panelist pool wins when it holds the id (it carries the real profile), so
+ * internal panelist/guest ids — which the pool never contains — fall back to
+ * a candidate synthesized from the server-resolved display name.
+ */
+function dayPanelistToScheduled(
+  entry: DailyPanelistDto,
+  pool: PanelistCandidate[],
+): ScheduledPanelist | null {
+  const panelRole = normalizeDayPanelRole(entry.role);
+  const pooled = pool.find((p) => p.id === entry.panelistId);
+  if (pooled) return { id: entry.panelistId, panelRole, candidate: pooled };
+
+  const name = (entry.panelistName ?? "").trim();
+  if (!name) return null; // nothing readable to show or submit
+
+  // Split "Juan D. Dela Cruz Jr." → firstName "Juan", lastName the rest, so
+  // the avatar initials still come out right.
+  const parts = name.split(/\s+/);
+  const candidate = {
+    id: entry.panelistId,
+    email: "",
+    firstName: parts[0],
+    lastName: parts.length > 1 ? parts.slice(1).join(" ") : parts[0],
+    role: "",
+    panelistType: DAY_PANEL_TYPE_TO_POOL[entry.panelistType] ?? "faculty",
+    assignments: [],
+    isAssigned: true,
+  } as PanelistCandidate;
+
+  return { id: entry.panelistId, panelRole, candidate };
+}
+
 function SectionLabel({ number, label }: { number: number; label: string }) {
   return (
     <div className="flex items-center gap-2">
@@ -81,6 +150,7 @@ export function ScheduleDefenseModal({
   thesis,
   scheduledBy,
   panelistPool = [],
+  onLoadDailyPanel,
   onConfirm,
 }: ScheduleDefenseModalProps) {
   const [defenseDate, setDefenseDate]         = useState("");
@@ -92,6 +162,12 @@ export function ScheduleDefenseModal({
   const [confirmOpen, setConfirmOpen]         = useState(false);
   const [pendingPayload, setPendingPayload]   = useState<CreateScheduleDto | null>(null);
   const [isSubmitting, setIsSubmitting]       = useState(false);
+  /** Date whose saved day panel prefilled the current selection, if any. */
+  const [dayPanelDate, setDayPanelDate]       = useState<string | null>(null);
+
+  // Once the user adds/removes/retitles a panelist themselves, the day panel
+  // must stop overwriting their pick — including on a later date change.
+  const panelEditedRef = useRef(false);
 
   const duration   = useMemo(() => calcDuration(startTime, endTime), [startTime, endTime]);
   const hasChair   = selectedPanelists.some((p) => p.panelRole === "Panel Chairperson");
@@ -111,6 +187,7 @@ export function ScheduleDefenseModal({
   // ── addPanelist now accepts PanelistCandidate, not old Panelist ──────────
   function addPanelist(p: PanelistCandidate) {
     // First pick becomes the Panel Chairperson; the rest Panel Members.
+    panelEditedRef.current = true;
     setSelectedPanelists((prev) => [
       ...prev,
       { id: p.id, panelRole: defaultPanelRole(prev), candidate: p },
@@ -118,10 +195,65 @@ export function ScheduleDefenseModal({
     setSearch("");
   }
 
+  function removePanelist(id: string) {
+    panelEditedRef.current = true;
+    setSelectedPanelists((prev) => prev.filter((x) => x.id !== id));
+  }
+
   // Chairperson and Adviser are exclusive — assignPanelRole clears the role
   // from whoever held it so the panel can never end up with two chairs.
   function handleRoleChange(id: string, role: PanelRole) {
+    panelEditedRef.current = true;
     setSelectedPanelists((prev) => assignPanelRole(prev, id, role));
+  }
+
+  // ── Day-panel prefill ────────────────────────────────────────────────────
+  // Picking a date adopts the panel saved for that day (the scheduler's
+  // "panel for this date"), so scheduling a defense on a day panel date
+  // starts from the same panelists the calendar books with. Runs on open and
+  // on every date change; never re-runs over a hand-edited panel. The hint is
+  // cleared by the user's own actions (date change / close), never here.
+  useEffect(() => {
+    const load = onLoadDailyPanel;
+    if (!isOpen || !load || !defenseDate || panelEditedRef.current) return;
+
+    let cancelled = false;
+    void (async () => {
+      let panel: DailyPanelResponseDto | null;
+      try {
+        panel = (await load(defenseDate)) ?? null;
+      } catch {
+        panel = null; // no panel (or unreachable) — leave the manual flow alone
+      }
+      if (cancelled) return;
+
+      const rows = (panel?.panelists ?? [])
+        .map((entry) => dayPanelistToScheduled(entry, panelistPool))
+        .filter((row): row is ScheduledPanelist => row !== null);
+      if (rows.length === 0) return; // no day panel for that date
+
+      setSelectedPanelists(rows);
+      setDayPanelDate(defenseDate);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on open + date; the pool/callback arrive from props and are read at fetch time.
+  }, [isOpen, defenseDate]);
+
+  // A new date may have a different panel (or none) — drop the stale hint so
+  // the effect above decides what to show for the new day.
+  function handleDateChange(value: string) {
+    setDefenseDate(value);
+    setDayPanelDate(null);
+  }
+
+  // Every close path goes through here so the hint never survives into the
+  // next open (the rest of the form deliberately keeps its values).
+  function handleClose() {
+    setDayPanelDate(null);
+    onClose();
   }
 
   function handleConfirm() {
@@ -152,7 +284,7 @@ export function ScheduleDefenseModal({
       await onConfirm(pendingPayload);
       setConfirmOpen(false);
       setPendingPayload(null);
-      onClose();
+      handleClose();
       // Mirror the error toast: confirm the save with what was scheduled.
       const dateLabel = new Date(`${defenseDate}T00:00:00`).toLocaleDateString(
         "en-US",
@@ -190,7 +322,7 @@ export function ScheduleDefenseModal({
   return (
     <>
  
-    <Modal isOpen={isOpen} onClose={onClose} size="xl" className="!max-w-5xl max-h-[calc(100vh-2rem)]">
+    <Modal isOpen={isOpen} onClose={handleClose} size="xl" className="!max-w-5xl max-h-[calc(100vh-2rem)]">
 
       {/* ── Header ── */}
       <ModalHeader onClose={onClose}>
@@ -264,7 +396,7 @@ export function ScheduleDefenseModal({
                   <input
                     type="date"
                     value={defenseDate}
-                    onChange={(e) => setDefenseDate(e.target.value)}
+                    onChange={(e) => handleDateChange(e.target.value)}
                     className="w-full rounded-lg border border-outline/30 bg-surface px-3 py-2.5 text-sm text-on-surface shadow-sm transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                   />
                 </div>
@@ -320,6 +452,19 @@ export function ScheduleDefenseModal({
                 <span className="text-xs text-on-surface-variant">Min 3 required</span>
               </div>
 
+              {dayPanelDate && (
+                <p className="mt-2 flex items-start gap-1.5 text-xs leading-snug text-primary">
+                  <svg className="mt-0.5 h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                      d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-1.13a4 4 0 100-8 4 4 0 000 8z" />
+                  </svg>
+                  <span>
+                    Prefilled from the panel saved for {formatDayPanelDate(dayPanelDate)} —
+                    adjust it if this defense needs a different panel.
+                  </span>
+                </p>
+              )}
+
               <div className="relative mt-4">
                 <svg className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-on-surface-variant" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
@@ -369,9 +514,7 @@ export function ScheduleDefenseModal({
                       type={p.candidate.panelistType}
                       panelRole={p.panelRole}
                       onRoleChange={(role) => handleRoleChange(p.id, role)}
-                      onRemove={() =>
-                        setSelectedPanelists((prev) => prev.filter((x) => x.id !== p.id))
-                      }
+                      onRemove={() => removePanelist(p.id)}
                     />
                   ))}
                 </ul>
@@ -416,7 +559,7 @@ export function ScheduleDefenseModal({
       <div className="flex flex-col-reverse gap-2 border-t border-outline/10 bg-surface-container-low/50 px-4 py-3 sm:flex-row sm:items-center sm:justify-end sm:gap-3 sm:px-6 sm:py-4">
         <Button
           variant="ghost"
-          onClick={onClose}
+          onClick={handleClose}
           className="w-full border border-outline/30 shadow-sm sm:w-auto"
         >
           Cancel

@@ -34,6 +34,34 @@ namespace server.Repositories
                 .Where(s => s.GroupId == groupId)
                 .FirstOrDefaultAsync();
 
+        public async Task<IReadOnlyList<Schedule>> GetSchedulesByDateAsync(DateOnly date)
+            => await _db.Schedules
+                .Include(s => s.Panelists)
+                .Include(s => s.ResearchGroup)
+                .Where(s => s.Date == date)
+                .ToListAsync();
+
+        public async Task<bool> ReplacePanelistsAsync(Schedule schedule, IReadOnlyList<PanelistSchedule> panelists)
+        {
+            // No conflict checks here on purpose — see the interface docs.
+            // The push only rewrites the panel; date/time/room stay as-is.
+            //
+            // Two saves: the panel often overlaps (same chair kept), and
+            // deleting + re-inserting the same (ScheduleId, PanelistId) key in
+            // one SaveChanges risks an ordering failure on the composite PK.
+            var current = schedule.Panelists.ToList();
+
+            _db.PanelistSchedules.RemoveRange(current);
+            schedule.Panelists.Clear();
+            await _db.SaveChangesAsync();
+
+            foreach (var panelist in panelists)
+                schedule.Panelists.Add(panelist);
+
+            await _db.SaveChangesAsync();
+            return true;
+        }
+
         // A panelist may never be booked into an overlapping time slot, and on a
         // given day must stay in a single room (no room-hopping between defenses).
         // Same-room, non-overlapping defenses on the same day remain allowed.

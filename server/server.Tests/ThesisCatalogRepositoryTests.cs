@@ -179,12 +179,51 @@ public sealed class ThesisCatalogRepositoryTests : IAsyncLifetime
         }
     }
 
-    private sealed class UnchangedAbstracts : IThesisAbstractService
+    [Fact]
+    public async Task ChatTitleLookup_UsesOnlyExactPublicIndexedRecords()
+    {
+        var published = AddThesis("Indexed", 1);
+        published.Title = "A Cooperative Records System";
+        var longer = AddThesis("Indexed", 2);
+        longer.Title = "An Evaluation of a Cooperative Records System";
+        var pending = AddThesis("Pending", 3);
+        pending.Title = published.Title;
+        _db.Faculties.Add(new Faculty
+        {
+            Id = "faculty-author", FirstName = "Sample", LastName = "Author", Email = "faculty@example.test",
+            Role = "Faculty", Institute = "ICS", IsActive = true, CreatedAt = Submitted, UpdatedAt = Submitted,
+        });
+        var facultyOnly = AddThesis("Indexed", 4, uploader: "faculty-author");
+        facultyOnly.Title = published.Title;
+        await _db.SaveChangesAsync();
+
+        var records = await _repository.FindIndexedByTitleAsync("  a cooperative records SYSTEM  ");
+        Assert.Equal(published.Id, Assert.Single(records).Id);
+        Assert.Empty(await _repository.FindIndexedByTitleAsync("Cooperative Records System"));
+        Assert.Null(await _repository.FindIndexedByIdAsync(facultyOnly.Id));
+    }
+
+    [Theory]
+    [InlineData("2024", "2024")]
+    [InlineData(null, null)]
+    [InlineData("unverified", null)]
+    public async Task BibliographicYear_DoesNotFallBackToSubmissionYear(string? storedYear, string? expected)
+    {
+        var thesis = AddThesis("Indexed", 0);
+        await _db.SaveChangesAsync();
+        var resolver = new ThesisMetadataResolver(_repository, new UnchangedAbstracts(storedYear),
+            NullLogger<ThesisMetadataResolver>.Instance);
+
+        Assert.Equal(expected, (await resolver.ResolveBibliographicAsync(thesis.Id)).PublicationYear);
+        Assert.Equal("2025", thesis.SubmittedAt?.Year.ToString());
+    }
+
+    private sealed class UnchangedAbstracts(string? year = null) : IThesisAbstractService
     {
         public Task ResolveAbstractsAsync(IEnumerable<ThesisResponseDto> dtos) => Task.CompletedTask;
         public Task SetAbstractAsync(Guid thesisId, int versionNumber, string text, IReadOnlyList<string>? authors = null, string? publicationYear = null) => throw new NotSupportedException();
         public Task<string?> GetLatestAsync(Guid thesisId) => throw new NotSupportedException();
-        public Task<StoredAbstractMetadata?> GetStoredMetadataAsync(Guid thesisId) => throw new NotSupportedException();
+        public Task<StoredAbstractMetadata?> GetStoredMetadataAsync(Guid thesisId) => Task.FromResult<StoredAbstractMetadata?>(new([], year));
         public Task UpdateAbstractAsync(Guid thesisId, string text) => throw new NotSupportedException();
         public Task RemoveVersionAsync(Guid thesisId, int versionNumber) => throw new NotSupportedException();
         public Task DeleteThesisAsync(Guid thesisId) => throw new NotSupportedException();

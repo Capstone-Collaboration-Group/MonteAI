@@ -17,9 +17,11 @@ namespace server.Services.Interfaces
         /// <summary>
         /// Student directory used for research-group invitations. Optionally
         /// filtered by free-text search (full name or student number) and by
-        /// program. Returns the full student profile shape.
+        /// program. When <paramref name="exact"/> is true, only a complete
+        /// full name or complete student number matches, and a blank search
+        /// returns no rows. Returns the full student profile shape.
         /// </summary>
-        Task<IEnumerable<StudentResponseDto>> GetDirectoryAsync(string? search, string? program);
+        Task<IEnumerable<StudentResponseDto>> GetDirectoryAsync(string? search, string? program, bool exact = false);
 
         Task<StudentResponseDto?> GetProfileByIdAsync(string id);
     }

@@ -4,8 +4,8 @@ using server.Models.DTOs.ChatMessage;
 namespace server.Services.AI
 {
     /// <summary>
-    /// Conservative evidence check for explicit "find/list studies about X"
-    /// requests. A high vector score can match the application/context while
+    /// Conservative evidence check for simple topic searches. A high vector
+    /// score can match the application/context while
     /// missing the actual topic. Check each thesis against the ORIGINAL
     /// subject, not just the planner's potentially broader search query.
     /// This is a lexical backstop, not a semantic reranker or proof of findings.
@@ -13,7 +13,19 @@ namespace server.Services.AI
     internal sealed class TopicQuery
     {
         private static readonly Regex QueryPattern = new(
-            @"^(?:can\s+you\s+)?(?:find|list|show|search\s+for|look\s+for|looking\s+for)\s+(?:me\s+)?(?:some\s+|any\s+)?(?:studies|research|papers|theses|thesis|works)\s+(?:about|on|regarding|related\s+to|for)\s+(?<subject>.+?)[\s\?.!]*$",
+            @"^(?:(?:can\s+you\s+)?(?:find|list|show|search\s+for|look\s+for|looking\s+for)\s+(?:me\s+)?|(?:do\s+you\s+have|are\s+there)\s+)?(?:some\s+|any\s+|a\s+)?(?:studies|research|papers|theses|thesis|works)\s+(?:about|on|regarding|related\s+to|for)\s+(?<subject>.+?)[\s\?.!]*$",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+        private static readonly Regex QuestionPattern = new(
+            @"^(?:what|which)\s+(?:studies|papers|theses|thesis)(?:\s+(?:at|from|in)\s+(?:cdm|colegio de montalban|the repository))?\s+(?:discuss|cover|study|use|address|focus\s+on|are\s+(?:about|on))\s+(?<subject>.+?)[\s\?.!]*$",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+        private static readonly Regex BareTopicPattern = new(
+            @"^(?<subject>[\p{L}\p{N}][\p{L}\p{N} /-]{1,110}?)\s+(?:thesis|theses|thesiz|studies|papers)[\s?.!]*$",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+        private static readonly Regex BareNonSearchPattern = new(
+            @"\b(?:my|your|the|this|what|which|where|who|why|when|how|write|read|cite|review|outline|summarize|find|show|list|search|compare|can|could|should|do)\b",
             RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
         // Compound questions, alternatives/negation, and date constraints need
@@ -29,6 +41,20 @@ namespace server.Services.AI
             RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
         private static readonly Regex WordPattern = new(@"[\p{L}\p{N}]+", RegexOptions.Compiled);
+
+        private static readonly Regex CommerceSpelling = new(@"\be[\s-]+commerce\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        // Correct only unambiguous, common search terms. Don't fuzzy-rewrite
+        // exact titles, names, standards, or numbers.
+        private static readonly IReadOnlyDictionary<string, string> SearchTypos = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["machin"] = "machine",
+            ["lerning"] = "learning",
+            ["learnng"] = "learning",
+            ["predicton"] = "prediction",
+            ["predction"] = "prediction",
+            ["performace"] = "performance",
+        };
 
         private static readonly HashSet<string> StopWords = new(StringComparer.Ordinal)
         {
@@ -52,12 +78,24 @@ namespace server.Services.AI
 
         public static TopicQuery? TryParse(string query)
         {
-            var match = QueryPattern.Match(query.Trim());
-            if (!match.Success) return null;
+            var text = query.Trim();
+            var match = QueryPattern.Match(text);
+            if (!match.Success) match = QuestionPattern.Match(text);
+            if (!match.Success)
+            {
+                if (BareNonSearchPattern.IsMatch(text)) return null;
+                match = BareTopicPattern.Match(text);
+            }
 
-            var subject = match.Groups["subject"].Value.Trim();
+            return match.Success ? FromSubject(match.Groups["subject"].Value) : null;
+        }
+
+        public static TopicQuery? FromSubject(string subject)
+        {
+            subject = subject.Trim().TrimEnd('.', '?', '!').Trim();
             if (subject.Length < 3 || NonTopicClause.IsMatch(subject)) return null;
 
+            subject = WordPattern.Replace(subject, m => SearchTypos.TryGetValue(m.Value, out var corrected) ? corrected : m.Value);
             var terms = GetTerms(subject);
             return terms.Length == 0 ? null : new TopicQuery(subject, terms);
         }
@@ -90,7 +128,7 @@ namespace server.Services.AI
         private static string[] GetTerms(string? text) =>
             string.IsNullOrWhiteSpace(text)
                 ? []
-                : WordPattern.Matches(StandardDesignation.Replace(text, "ISO ${num}").ToLowerInvariant())
+                : WordPattern.Matches(CommerceSpelling.Replace(StandardDesignation.Replace(text, "ISO ${num}"), "ecommerce").ToLowerInvariant())
                     .Select(m => m.Value)
                     .Where(word => !StopWords.Contains(word))
                     .Select(NormalizeTerm)
