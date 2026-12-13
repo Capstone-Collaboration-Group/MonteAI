@@ -7,6 +7,12 @@ export interface SubmitThesisDto {
   authors?: string[];
   /** Admin archival uploads: 4-digit publication year. */
   publicationYear?: string;
+  /**
+   * Author-name withholding (consent): true = the names never reach
+   * MonteAI/embeddings/Pinecone. Settable by the student at submit time and
+   * by an Admin on archival upload. The catalog still shows the names.
+   */
+  authorsWithheld?: boolean;
 }
 
 export interface UpdateThesisDto {
@@ -39,6 +45,11 @@ export interface ThesisResponseDto {
   authors: string[];
   /** Firestore-resolved publication year (admin archival uploads). */
   publicationYear?: string;
+  /**
+   * True = the authors asked not to be named to MonteAI. `authors` still
+   * lists them (catalog/PDF), but no AI surface, embedding or vector does.
+   */
+  authorsWithheld?: boolean;
   institute?: string;
   /**
    * Who submitted this ("Student" | "Faculty" | "Admin") — resolved by the
@@ -144,7 +155,9 @@ export type ThesisActionType =
   | "schedule"
   | "edit"
   | "delete"
-  | "reindex";
+  | "reindex"
+  /** Admin: toggle whether the authors' names may be sent to MonteAI. */
+  | "authorsVisibility";
 
 // ── Academic programs ────────────────────────────────────────────────────────
 // Codes sent to the API as ?program=; labels are the canonical display names
@@ -213,6 +226,8 @@ export interface ThesisSummary {
   publicationYear?: string | null;
   excerpt?: string;
   institute: string;
+  /** True = the authors' names are hidden from MonteAI (catalog still shows them). */
+  authorsWithheld?: boolean;
   /** Undefined → treat as "Student" (pre-badged fixtures). */
   submitterRole?: SubmitterRole;
 }
@@ -240,6 +255,7 @@ export function toThesisSummary(dto: ThesisResponseDto): ThesisSummary {
     publicationYear: dto.publicationYear,
     excerpt: dto.abstract,
     submitterRole: dto.submitterRole,
+    authorsWithheld: dto.authorsWithheld ?? false,
   };
 }
 
@@ -251,6 +267,11 @@ export function toThesisSummary(dto: ThesisResponseDto): ThesisSummary {
  */
 export interface IngestThesisDto {
   thesisId: string;
+  /**
+   * Admin approval-time decision. Omit to keep whatever the student chose at
+   * submit time; the server applies it before resolving metadata.
+   */
+  authorsWithheld?: boolean;
 }
 
 export interface IngestThesisResponseDto  {

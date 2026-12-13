@@ -443,6 +443,7 @@ export const mockThesisService: ThesisService = {
             status: autoIndexed ? "Indexed" : "Pending",
             authors: dto.authors ?? [],
             publicationYear: dto.publicationYear,
+            authorsWithheld: dto.authorsWithheld ?? false,
             institute: "",
             pineconeStatus: autoIndexed ? "Indexed" : "None",
             approvedAt: "",
@@ -469,12 +470,14 @@ export const mockThesisService: ThesisService = {
             return { thesisId: dto.thesisId, vectorCount: 0, status: "Failed" } as IngestThesisResponseDto;
         }
         // Mirrors the live pipeline: the row is approved and the single
-        // metadata vector lands synchronously.
+        // metadata vector lands synchronously. An approval-time visibility
+        // decision overrides the stored flag, exactly like the server.
         thesesMap.set(dto.thesisId, {
             ...existing,
             status: "Approved",
             pineconeStatus: "Indexed",
             indexedAt: new Date().toISOString(),
+            authorsWithheld: dto.authorsWithheld ?? existing.authorsWithheld ?? false,
         });
         return { thesisId: dto.thesisId, vectorCount: 1, status: "Indexed" } as IngestThesisResponseDto;
     },
@@ -514,6 +517,14 @@ export const mockThesisService: ThesisService = {
     async deleteThesis(thesisId) {
         await delay(300);
         return thesesMap.delete(thesisId);
+    },
+
+    async setAuthorsWithheld(thesisId, authorsWithheld) {
+        await delay(250);
+        const existing = thesesMap.get(thesisId);
+        if (!existing) return false;
+        thesesMap.set(thesisId, { ...existing, authorsWithheld });
+        return true;
     },
 
     async createThesisVersion(
