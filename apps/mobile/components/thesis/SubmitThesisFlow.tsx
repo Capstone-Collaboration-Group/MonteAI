@@ -162,10 +162,71 @@ function ReviewRow({
   );
 }
 
+/**
+ * Author-name consent for this thesis (per thesis, not per account). Mirrors
+ * the web submission modal: opting in keeps the authors' names out of
+ * MonteAI's embeddings, search index and chat answers, while the library
+ * catalog and the thesis PDF keep showing them.
+ *
+ * Default is OFF (names included), so withholding is always an explicit tick —
+ * the server stores whatever this sends, and the research office can change it
+ * later from the admin catalog.
+ */
+function NameConsentToggle({
+  withheld,
+  onChange,
+  disabled,
+}: {
+  withheld: boolean;
+  onChange: (withheld: boolean) => void;
+  disabled?: boolean;
+}) {
+  const primary = useThemeColor({}, 'primary');
+  const heading = useThemeColor({}, 'onSurface');
+  const body = useThemeColor({}, 'onSurfaceVariant');
+  const surface = useThemeColor({}, 'surfaceContainerLow');
+  const outline = useThemeColor({}, 'outlineVariant');
+
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityLabel="Keep our names out of MonteAI's AI features"
+      accessibilityState={{ checked: withheld, disabled: !!disabled }}
+      disabled={disabled}
+      onPress={() => onChange(!withheld)}
+      style={({ pressed }) => [
+        s.consentRow,
+        { backgroundColor: surface, borderColor: withheld ? primary : outline },
+        pressed && s.pressed,
+        disabled && s.consentDisabled,
+      ]}>
+      <MaterialIcons
+        name={withheld ? 'check-box' : 'check-box-outline-blank'}
+        size={24}
+        color={withheld ? primary : body}
+      />
+      <View style={s.flex}>
+        <Text style={[s.consentTitle, { color: heading }]}>
+          Keep our names out of MonteAI&apos;s AI features
+        </Text>
+        <Text style={[s.consentBody, { color: body }]}>
+          Your names still appear in the library catalog and on the thesis PDF.
+          They are only kept out of the AI assistant and its search index. Tick
+          this only if your group agreed to it — the research office can change
+          it later.
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
 export function SubmitThesisFlow({ onExit }: SubmitThesisFlowProps) {
   const [step, setStep] = useState(1);
   const [title, setTitle] = useState('');
   const [abstract, setAbstract] = useState('');
+  // Author-name consent for this manuscript (see NameConsentToggle). Chosen on
+  // the Review step and sent with the submission; stored per thesis.
+  const [authorsWithheld, setAuthorsWithheld] = useState(false);
   const [profile, setProfile] = useState<UserProfileDto | null>(null);
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [file, setFile] = useState<PickedFile | null>(null);
@@ -300,6 +361,9 @@ export function SubmitThesisFlow({ onExit }: SubmitThesisFlowProps) {
           abstract: abstract.trim(),
           filePath: '',
           uploadedById: profile.id,
+          // Consent captured on the Review step. Sent explicitly even when
+          // false so the server never has to guess a default for this thesis.
+          authorsWithheld,
         },
         // React Native picks files as { uri, name, type } parts, not web Files.
         file as unknown as File,
@@ -356,6 +420,12 @@ export function SubmitThesisFlow({ onExit }: SubmitThesisFlowProps) {
                   Your thesis has been sent and is now pending review. You can track
                   its status from the Library.
                 </Text>
+                {authorsWithheld && (
+                  <Text style={[s.centerBody, { color: body }]}>
+                    Your names are withheld from MonteAI&apos;s AI features for this
+                    thesis. They still appear in the library catalog and on the PDF.
+                  </Text>
+                )}
                 <View style={s.actions}>
                   <PrimaryButton label="Back to Home" onPress={() => onExit?.()} />
                 </View>
@@ -547,6 +617,14 @@ export function SubmitThesisFlow({ onExit }: SubmitThesisFlowProps) {
                         value={members}
                         multiline
                       />
+                      <ReviewRow
+                        label="Author names in MonteAI"
+                        value={
+                          authorsWithheld
+                            ? 'Withheld — shown only in the catalog and the PDF'
+                            : 'Included — used in MonteAI answers and citations'
+                        }
+                      />
 
                       <Text style={[s.reviewLabel, { color: body }]}>Attached File</Text>
                       <View
@@ -578,6 +656,12 @@ export function SubmitThesisFlow({ onExit }: SubmitThesisFlowProps) {
                         </Pressable>
                       </View>
                     </View>
+
+                    <NameConsentToggle
+                      withheld={authorsWithheld}
+                      onChange={setAuthorsWithheld}
+                      disabled={submitting}
+                    />
 
                     <View style={[s.warning, { backgroundColor: '#fef3c7', borderColor: '#fcd34d' }]}>
                       <MaterialIcons name="warning" size={16} color="#92400e" />
@@ -754,6 +838,23 @@ const s = StyleSheet.create({
   },
   reviewValue: { fontSize: FontSize.sm, fontWeight: '500', lineHeight: 20, fontFamily: 'DM Sans' },
   reviewValueMultiline: { fontWeight: '400', fontFamily: 'DM Sans' },
+  // Author-name consent (Review step)
+  consentRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.sm,
+    borderWidth: 1,
+    borderRadius: Radius.lg,
+    padding: Spacing.lg,
+  },
+  consentDisabled: { opacity: 0.6 },
+  consentTitle: { fontSize: FontSize.sm, fontWeight: '700', fontFamily: 'DM Sans' },
+  consentBody: {
+    fontSize: FontSize.xs,
+    lineHeight: 18,
+    marginTop: Spacing.xxs,
+    fontFamily: 'DM Sans',
+  },
   warning: {
     flexDirection: 'row',
     gap: Spacing.sm,

@@ -24,6 +24,11 @@ namespace server.Models.Retrieval
         string? PublicationYear,
         string? Journal,
         string? RelevanceScore,
-        string? ThesisId = null
+        string? ThesisId = null,
+        // Author names are OPTIONAL by policy, not only by data availability:
+        // true = the authors asked not to be named to the AI/vector layer.
+        // Authors must then be null everywhere downstream (this record, vector
+        // metadata, prompts, citations). See Thesis.AuthorsWithheld.
+        bool AuthorsWithheld = false
     );
 }

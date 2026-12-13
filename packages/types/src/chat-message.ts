@@ -12,6 +12,12 @@ export interface ChatSourceDto {
   thesisId?: string | null;
   title?: string | null;
   authors?: string | null;
+  /**
+   * True = the authors asked not to be named. `authors` is then always null
+   * and the UI/answer must say "withheld", never "Unknown" (which reads as a
+   * gap the model might try to fill).
+   */
+  authorsWithheld?: boolean;
   publicationYear?: string | null;
   /** Retrieved excerpt that grounded the answer. */
   snippet?: string | null;

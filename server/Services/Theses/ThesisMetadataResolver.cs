@@ -56,7 +56,8 @@ namespace server.Services.Theses
             string? FirestoreAuthors,
             string? FirestoreYear,
             string? GroupAuthors,
-            string? SubmittedYear);
+            string? SubmittedYear,
+            bool AuthorsWithheld);
 
         public async Task<ResolvedThesisMetadata> ResolveAsync(
             Guid thesisId,
@@ -67,11 +68,23 @@ namespace server.Services.Theses
             var preferred = NotEmpty(preferredAuthors);
             var preferredYear = NotEmpty(preferredPublicationYear);
 
-            // Fast path: both supplied (e.g. admin archival chunks) — no I/O.
+            // Withholding is a POLICY, not a missing value: it wins over every
+            // source, including a preferred value supplied by a caller (an
+            // admin edit or a re-ingest must never re-introduce the names).
+            // The lookup is memoized per scope, so this costs nothing extra.
+            var source = await GetSourcesAsync(thesisId, cancellationToken);
+
+            if (source.AuthorsWithheld)
+            {
+                return new ResolvedThesisMetadata(
+                    null,
+                    preferredYear ?? source.FirestoreYear ?? source.SubmittedYear,
+                    AuthorsWithheld: true);
+            }
+
+            // Fast path: both supplied — no further resolution needed.
             if (preferred is not null && preferredYear is not null)
                 return new ResolvedThesisMetadata(preferred, preferredYear);
-
-            var source = await GetSourcesAsync(thesisId, cancellationToken);
 
             return new ResolvedThesisMetadata(
                 preferred ?? source.FirestoreAuthors ?? source.GroupAuthors,
@@ -82,15 +95,29 @@ namespace server.Services.Theses
         {
             var source = await GetSourcesAsync(thesisId, cancellationToken);
             var year = NotEmpty(source.FirestoreYear);
-            return new ResolvedThesisMetadata(source.FirestoreAuthors ?? source.GroupAuthors,
-                year is { Length: 4 } && int.TryParse(year, out var value) && value is >= 1900 and <= 2099 ? year : null);
+            var validYear = year is { Length: 4 } && int.TryParse(year, out var value) && value is >= 1900 and <= 2099 ? year : null;
+            return new ResolvedThesisMetadata(
+                source.AuthorsWithheld ? null : source.FirestoreAuthors ?? source.GroupAuthors,
+                validYear,
+                source.AuthorsWithheld);
         }
 
         public async Task EnrichAsync(List<Chunk> chunks, CancellationToken cancellationToken = default)
         {
             if (chunks.Count == 0) return;
 
-            foreach (var id in MissingIds(chunks.Select(c => (c.ThesisId, Needs(c.Authors, c.PublicationYear)))))
+            // Policy invariant: a withheld chunk never carries authors, even
+            // when it came from an older vector that still stored them.
+            for (var i = 0; i < chunks.Count; i++)
+            {
+                if (chunks[i].AuthorsWithheld && chunks[i].Authors is not null)
+                    chunks[i] = chunks[i] with { Authors = null };
+            }
+
+            // MissingIds is a lazy iterator over `chunks`; the loop below
+            // replaces list elements (chunks[i] = …), which would invalidate
+            // a live enumerator. Materialize first.
+            foreach (var id in MissingIds(chunks.Select(c => (c.ThesisId, NeedYear(c.Authors, c.PublicationYear), c.AuthorsWithheld))).ToList())
             {
                 var resolved = await ResolveAsync(id, cancellationToken: cancellationToken);
 
@@ -101,8 +128,9 @@ namespace server.Services.Theses
 
                     chunks[i] = chunk with
                     {
-                        Authors = NotEmpty(chunk.Authors) ?? resolved.Authors,
+                        Authors = resolved.AuthorsWithheld ? null : NotEmpty(chunk.Authors) ?? resolved.Authors,
                         PublicationYear = NotEmpty(chunk.PublicationYear) ?? resolved.PublicationYear,
+                        AuthorsWithheld = chunk.AuthorsWithheld || resolved.AuthorsWithheld,
                     };
                 }
             }
@@ -112,7 +140,13 @@ namespace server.Services.Theses
         {
             if (sources.Count == 0) return;
 
-            foreach (var id in MissingIds(sources.Select(s => (s.ThesisId, Needs(s.Authors, s.PublicationYear)))))
+            for (var i = 0; i < sources.Count; i++)
+            {
+                if (sources[i].AuthorsWithheld && sources[i].Authors is not null)
+                    sources[i].Authors = null;
+            }
+
+            foreach (var id in MissingIds(sources.Select(s => (s.ThesisId, NeedYear(s.Authors, s.PublicationYear), s.AuthorsWithheld))).ToList())
             {
                 var resolved = await ResolveAsync(id, cancellationToken: cancellationToken);
 
@@ -120,24 +154,26 @@ namespace server.Services.Theses
                 {
                     if (!string.Equals(source.ThesisId, id.ToString(), StringComparison.Ordinal)) continue;
 
-                    source.Authors = NotEmpty(source.Authors) ?? resolved.Authors;
+                    source.Authors = resolved.AuthorsWithheld ? null : NotEmpty(source.Authors) ?? resolved.Authors;
                     source.PublicationYear = NotEmpty(source.PublicationYear) ?? resolved.PublicationYear;
+                    source.AuthorsWithheld = source.AuthorsWithheld || resolved.AuthorsWithheld;
                 }
             }
         }
 
         /// <summary>
         /// Distinct parseable thesis ids that still need at least one field,
-        /// first occurrence (score order) first, capped per call.
+        /// first occurrence (score order) first, capped per call. Withheld
+        /// sources are skipped: their authors must never be filled in.
         /// </summary>
         private static IEnumerable<Guid> MissingIds(
-            IEnumerable<(string? ThesisId, bool NeedsMore)> rows)
+            IEnumerable<(string? ThesisId, bool NeedMore, bool AuthorsWithheld)> rows)
         {
             var seen = new HashSet<Guid>();
             var emitted = 0;
-            foreach (var (thesisId, needsMore) in rows)
+            foreach (var (thesisId, needMore, authorsWithheld) in rows)
             {
-                if (!needsMore) continue;
+                if (!needMore || authorsWithheld) continue;
                 if (thesisId is null || !Guid.TryParse(thesisId, out var id)) continue;
                 if (!seen.Add(id)) continue;
                 if (emitted++ >= MaxResolvePerCall) yield break;
@@ -151,6 +187,7 @@ namespace server.Services.Theses
 
             string? groupAuthors = null;
             string? submittedYear = null;
+            var authorsWithheld = false;
             try
             {
                 // Includes ResearchGroup + Leader + Students — the catalog's
@@ -158,6 +195,7 @@ namespace server.Services.Theses
                 var thesis = await _thesisRepo.GetThesisByIdAsync(thesisId);
                 if (thesis is not null)
                 {
+                    authorsWithheld = thesis.AuthorsWithheld;
                     groupAuthors = ThesisAuthorNames.Join(
                         ThesisAuthorNames.FromResearchGroup(thesis.ResearchGroup));
                     submittedYear = thesis.SubmittedAt?.Year.ToString();
@@ -184,12 +222,12 @@ namespace server.Services.Theses
                 _logger.LogWarning(ex, "Firestore author resolution failed for thesis {ThesisId}", thesisId);
             }
 
-            var source = new SourceMetadata(firestoreAuthors, firestoreYear, groupAuthors, submittedYear);
+            var source = new SourceMetadata(firestoreAuthors, firestoreYear, groupAuthors, submittedYear, authorsWithheld);
             _sourceCache[thesisId] = source;
             return source;
         }
 
-        private static bool Needs(string? authors, string? year)
+        private static bool NeedYear(string? authors, string? year)
             => string.IsNullOrWhiteSpace(authors) || string.IsNullOrWhiteSpace(year);
 
         private static string? NotEmpty(string? value)

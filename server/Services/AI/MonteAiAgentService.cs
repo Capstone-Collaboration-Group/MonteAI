@@ -324,6 +324,7 @@ namespace server.Services.AI
                             Title = s.Title,
                             Authors = s.Authors,
                             PublicationYear = s.PublicationYear,
+                            AuthorsWithheld = s.AuthorsWithheld,
                             Snippet = s.Snippet,
                             FullExcerpt = s.FullExcerpt,
                             Score = s.Score,
@@ -868,6 +869,16 @@ namespace server.Services.AI
             @"\b(you\s+(?:provided|mentioned|gave|listed|found|showed|shared)|the\s+(?:source|sources|study|studies|thesis|theses|paper|papers|result|results|passage|passages|work|works)\b[^?]{0,40}\b(?:provided|mentioned|above|earlier|before|listed|found)|more\s+about\s+(?:it|them|this|that|those|these)\b|previous\s+answer)",
             RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
+        /// <summary>
+        /// True for meta follow-ups ("more about it", "the sources you provided")
+        /// that QueryModeration classes as Noise but which must keep the full
+        /// retrieval pipeline. Exposed so the prompt gate can model the same
+        /// routing decision instead of asserting planner output for a query the
+        /// planner never sees.
+        /// </summary>
+        public static bool IsContextDependentFollowUp(string? query) =>
+            !string.IsNullOrWhiteSpace(query) && ContextDependentFollowUp.IsMatch(query);
+
         /// <summary>Most recent user message from conversation memory (null when none).</summary>
         private static string? LastUserQuestion(IReadOnlyList<ConversationTurn> history)
         {
@@ -921,7 +932,13 @@ namespace server.Services.AI
                 var s = sources[i];
                 sb.Append("[Source ").Append(i + 1).Append("]\n")
                   .Append("  Title: ").Append(s.Title ?? "Untitled").Append('\n')
-                  .Append("  Author(s): ").Append(string.IsNullOrWhiteSpace(s.Authors) ? "Unknown" : s.Authors).Append('\n')
+                  .Append("  Author(s): ").Append(
+                        s.AuthorsWithheld
+                            // Never render "Unknown" for a withheld name — the
+                            // model reads that as a gap and tries to fill it in
+                            // from world knowledge.
+                            ? "withheld at the author's request"
+                            : string.IsNullOrWhiteSpace(s.Authors) ? "Unknown" : s.Authors).Append('\n')
                   .Append("  Year: ").Append(string.IsNullOrWhiteSpace(s.PublicationYear) ? "n.d." : s.PublicationYear).Append('\n')
                   .Append("  Excerpt: ").Append(s.FullExcerpt ?? s.Snippet ?? "(no excerpt)").Append('\n');
             }
@@ -977,6 +994,7 @@ namespace server.Services.AI
             Title = chunk.Title,
             Authors = chunk.Authors,
             PublicationYear = chunk.PublicationYear,
+            AuthorsWithheld = chunk.AuthorsWithheld,
             Snippet = chunk.Text.Length > 600 ? chunk.Text[..600] + "…" : chunk.Text,
             FullExcerpt = chunk.Text.Length > 4000 ? chunk.Text[..4000] + "…" : chunk.Text,
             Score = double.TryParse(chunk.RelevanceScore, out var score) ? score : null,

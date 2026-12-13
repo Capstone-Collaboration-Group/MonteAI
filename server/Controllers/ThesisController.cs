@@ -345,6 +345,32 @@ namespace server.Controllers
             return Ok(new { Message = "ThesisDetails Updated Successfully" });
         }
 
+        /// <summary>
+        /// Author-name withholding (D2/D3): Admin-only, per-thesis. Turning it
+        /// on strips the names from the metadata vector immediately (no bulk
+        /// re-ingest needed); turning it off re-attaches them. The catalog and
+        /// the PDF are unaffected.
+        /// </summary>
+        [HttpPut("{id}/authors-visibility")]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> SetAuthorsVisibility(Guid id, [FromBody] UpdateAuthorsVisibilityDto dto)
+        {
+            var result = await _service.SetAuthorsWithheldAsync(id, dto.AuthorsWithheld);
+            if (!result) return NotFound(new { Message = "Thesis not found." });
+
+            _logger.LogInformation(
+                "Thesis {ThesisId} authors-visibility set to withheld={Withheld} by {Admin}",
+                id, dto.AuthorsWithheld, User.FindFirstValue(ClaimTypes.NameIdentifier));
+
+            return Ok(new
+            {
+                Message = dto.AuthorsWithheld
+                    ? "Author names are now withheld from MonteAI and its search index."
+                    : "Author names are now available to MonteAI and its search index.",
+                AuthorsWithheld = dto.AuthorsWithheld
+            });
+        }
+
         [HttpDelete("delete/{id}")]
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> DeleteThesis(Guid id)

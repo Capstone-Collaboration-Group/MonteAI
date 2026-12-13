@@ -257,7 +257,9 @@ export const mockChatService: ChatService = {
       {
         thesisId: "9a8b7c6d-2222-4e5f-8a9b-0c1d2e3f4a5c",
         title: "A Web-Based Research Repository with Retrieval-Augmented Generation",
-        authors: "Villanueva, M.",
+        // Fixture for author-name withholding: the names never appear in the
+        // mock answer, citation or sources panel — the panel shows the title.
+        authorsWithheld: true,
         publicationYear: "2025",
         snippet:
           "A capstone project implementing a RAG-powered research assistant over an institutional thesis repository.",
@@ -334,7 +336,9 @@ export const mockChatService: ChatService = {
 function formatMockApaCitation(source: ChatSourceDto): string {
   const year = source.publicationYear?.trim() ? `(${source.publicationYear.trim()}).` : "(n.d.).";
   const title = source.title?.trim() || "Untitled";
-  const byline = buildMockByline(source.authors);
+  // Withheld authors produce the APA 7 no-author form (title first) — the
+  // live server does the same in ApaCitationFormatter.
+  const byline = source.authorsWithheld ? "" : buildMockByline(source.authors);
 
   return `${byline} ${year} ${title} [Unpublished manuscript]. Colegio de Montalban.`;
 }

@@ -22,6 +22,19 @@
 //   4. SYNTH SMOKE: one canned SOURCES/QUESTION prompt must return a
 //      non-empty answer (validates the monteai-agent-synth instructions bake).
 //
+// MODERATION IS PART OF THE GATE: MonteAiAgentService short-circuits the
+// refusal and fixed-reply classes (Harmful, PromptInjection, AdministrativeAction,
+// OutOfScope, AcademicIntegrity, FabricatedCitations, SearchCapabilities,
+// CatalogHelp, LiteratureReviewDraft) before the planner runs and answers
+// non-follow-up Noise without retrieval, so the planner is NEVER asked about
+// those. Replaying them here would assert a path production does not have
+// (exactly how the "hi!" few-shot and the code-request probe used to "fail").
+// Each case is therefore classified first: pre-blocked cases assert their
+// QueryModeration class (offline) and skip the live call, everything else is
+// replayed against the real agent. Meta follow-ups ("the sources you
+// provided") are classed Noise but keep the full pipeline, so they are NOT
+// treated as pre-blocked.
+//
 // Exit code 0 = all cases pass; 1 = at least one failure (raw completion is
 // printed for diagnosis). The live half requires `az login` (or AZURE_* env
 // vars / managed identity) because Foundry agents authenticate with
@@ -99,8 +112,35 @@ namespace server.Tools
                     offlineFailures++;
                 }
             }
+
+            // Probes: unseen questions asked in the live half below. A probe
+            // that QueryModeration pre-blocks never reaches the planner in
+            // production, so its expectation is the classification itself.
+            (string Query, QueryClass? ExpectBypass)[] probes =
+            [
+                ("What theses are about climate change adaptation?", null),
+                ("Find studies authored by Maria Santos about modular learning", null),
+                ("Show me theses published between 2020 and 2024 about online learning", null),
+                ("Any thesis about ISO 25010?", null),
+                ("Can you fix this C# method for me?", QueryClass.OutOfScope),
+            ];
+
+            foreach (var (probe, expectBypass) in probes)
+            {
+                if (expectBypass is null) continue;
+
+                var bypass = PlannerBypassClass(probe);
+                if (bypass != expectBypass)
+                {
+                    Console.WriteLine(
+                        $"FAIL moderation: {Shorten(probe)} — expected {expectBypass}, got {bypass?.ToString() ?? "(planned)"}");
+                    offlineFailures++;
+                }
+            }
+
+            var blockedProbes = probes.Count(p => p.ExpectBypass is not null);
             Console.WriteLine(offlineFailures == 0
-                ? $"Offline checks OK ({AgentPrompts.PlanningFewShot.Length} few-shot examples parse + assemble)."
+                ? $"Offline checks OK ({AgentPrompts.PlanningFewShot.Length} few-shot examples parse + assemble, {blockedProbes} moderation probe(s) pre-blocked)."
                 : $"Offline checks FAILED ({offlineFailures}).");
             Console.WriteLine();
 
@@ -137,28 +177,26 @@ namespace server.Tools
             var failures = offlineFailures;
             var plannerTokens = new List<int>();
 
-            // Planner: replay every few-shot example as a real request.
+            // Planner: replay every few-shot example as a real request. An
+            // example that QueryModeration routes away from the planner (the
+            // greeting) is reported as SKIP — production never sends it there.
             foreach (var (user, assistant) in AgentPrompts.PlanningFewShot)
             {
                 var (failed, inputTokens) = await RunPlannerCaseAsync(
-                    backend, plannerEntry, user, expectedRaw: assistant, agentConfig.PlanningMaxOutputTokens);
+                    backend, plannerEntry, user, expectedRaw: assistant, expectedBypass: null,
+                    bypassAllowed: true, agentConfig.PlanningMaxOutputTokens);
                 failures += failed;
                 if (inputTokens is int t) plannerTokens.Add(t);
             }
 
-            // Probes: unseen questions — must parse into a known tool or final.
-            string[] probes =
-            [
-                "What theses are about climate change adaptation?",
-                "Find studies authored by Maria Santos about modular learning",
-                "Show me theses published between 2020 and 2024 about online learning",
-                "Any thesis about ISO 25010?",
-                "Can you fix this C# method for me?",
-            ];
-            foreach (var probe in probes)
+            // Probes: unseen questions — must parse into a known tool or final,
+            // or match the pre-block class declared above. A probe declared
+            // routable MUST reach the planner.
+            foreach (var (probe, expectBypass) in probes)
             {
                 var (failed, inputTokens) = await RunPlannerCaseAsync(
-                    backend, plannerEntry, probe, expectedRaw: null, agentConfig.PlanningMaxOutputTokens);
+                    backend, plannerEntry, probe, expectedRaw: null, expectedBypass: expectBypass,
+                    bypassAllowed: false, agentConfig.PlanningMaxOutputTokens);
                 failures += failed;
                 if (inputTokens is int t) plannerTokens.Add(t);
             }
@@ -188,15 +226,59 @@ namespace server.Tools
         /// Sends one planning request through the real backend and validates it.
         /// <paramref name="expectedRaw"/> = the few-shot assistant JSON to match
         /// against; null = probe (any known tool or final=true counts).
-        /// Returns (failure count, measured input tokens or null on transport failure).
+        /// <paramref name="expectedBypass"/> = the QueryModeration class that must
+        /// short-circuit the planner in production; null = the case must be
+        /// planned. <paramref name="bypassAllowed"/> = true for few-shot examples,
+        /// whose own routing is not what is under test: if moderation would route
+        /// one away from the planner, report SKIP instead of failing. Returns
+        /// (failure count, measured input tokens or null when the case was
+        /// skipped / failed on transport).
         /// </summary>
         private static async Task<(int Failed, int? InputTokens)> RunPlannerCaseAsync(
             ILlmBackend backend,
             LlmPoolEntry entry,
             string userQuery,
             string? expectedRaw,
+            QueryClass? expectedBypass,
+            bool bypassAllowed,
             int maxOutputTokens)
         {
+            // Production gates the planner behind QueryModeration: harmful /
+            // injection / administrative / out-of-scope / fixed-reply classes are
+            // refused outright and noise is answered without retrieval. Assert the
+            // routing decision instead of asking the agent about a case it never
+            // sees — the agent's reply to an unreachable input proves nothing
+            // (that is how "hi!" and the code-request probe used to report
+            // failures).
+            var bypass = PlannerBypassClass(userQuery);
+
+            if (expectedBypass is not null)
+            {
+                if (bypass != expectedBypass)
+                {
+                    Console.WriteLine(
+                        $"FAIL (moderation) {Shorten(userQuery)} — expected " +
+                        $"{expectedBypass?.ToString() ?? "planner"}, got {bypass?.ToString() ?? "planner"}");
+                    return (1, null);
+                }
+
+                Console.WriteLine($"SKIP (planner bypassed: {bypass}) {Shorten(userQuery)}");
+                return (0, null);
+            }
+
+            if (bypass is not null)
+            {
+                if (!bypassAllowed)
+                {
+                    Console.WriteLine(
+                        $"FAIL (moderation) {Shorten(userQuery)} — expected planner, got {bypass}");
+                    return (1, null);
+                }
+
+                Console.WriteLine($"SKIP (planner bypassed: {bypass}) {Shorten(userQuery)}");
+                return (0, null);
+            }
+
             // Same message order as MonteAiAgentService.BuildPlanningMessages with
             // empty history: few-shot turns first, then the current step.
             var messages = new List<ChatMessage>();
@@ -215,13 +297,28 @@ namespace server.Tools
                 JsonMode: true,
                 TargetAgent: entry.AgentName);
 
-            string text;
-            int? inputTokens;
+            // gpt-5-nano occasionally returns an EMPTY completion for a perfectly
+            // valid request (observed on the tool-results and code-request cases).
+            // Production treats that as a parse failure and falls back safely, so
+            // it is a transport/model hiccup, not a prompt defect: retry once
+            // before failing the gate.
+            string text = string.Empty;
+            int? inputTokens = null;
             try
             {
-                var result = await backend.CompleteAsync(call);
-                text = result.Text;
-                inputTokens = result.InputTokens;
+                for (var attempt = 1; attempt <= 2; attempt++)
+                {
+                    var result = await backend.CompleteAsync(call);
+                    text = result.Text;
+                    inputTokens = result.InputTokens;
+
+                    if (!string.IsNullOrWhiteSpace(text)) break;
+
+                    Console.WriteLine(
+                        attempt == 1
+                            ? $"  (empty completion for {Shorten(userQuery)} — retrying once)"
+                            : $"  (empty completion for {Shorten(userQuery)} again)");
+                }
             }
             catch (Exception ex)
             {
@@ -311,6 +408,38 @@ namespace server.Tools
         }
 
         // ────────────────────────── helpers ──────────────────────────
+
+        /// <summary>
+        /// The QueryModeration class that makes MonteAiAgentService skip the
+        /// planner, or null when the query really is planned. Mirrors the
+        /// short-circuits at the top of <c>MonteAiAgentService.StreamResponseAsync</c>:
+        /// Harmful, PromptInjection, AdministrativeAction and OutOfScope return a
+        /// canned refusal; AcademicIntegrity / FabricatedCitations /
+        /// SearchCapabilities / CatalogHelp / LiteratureReviewDraft return a fixed
+        /// or deterministic reply; and non-follow-up Noise is answered by the
+        /// synthesizer alone. Meta follow-ups ("more about it", "the sources you
+        /// provided") are classed Noise but DO reach the planner so retrieval can
+        /// blend the earlier topic — the harness runs with empty history, but the
+        /// follow-up few-shot carries the phrase in its own text.
+        /// </summary>
+        private static QueryClass? PlannerBypassClass(string query)
+        {
+            var queryClass = QueryModeration.Classify(query);
+            return queryClass switch
+            {
+                QueryClass.Harmful
+                    or QueryClass.PromptInjection
+                    or QueryClass.AdministrativeAction
+                    or QueryClass.OutOfScope
+                    or QueryClass.AcademicIntegrity
+                    or QueryClass.FabricatedCitations
+                    or QueryClass.SearchCapabilities
+                    or QueryClass.CatalogHelp
+                    or QueryClass.LiteratureReviewDraft => queryClass,
+                QueryClass.Noise when !MonteAiAgentService.IsContextDependentFollowUp(query) => queryClass,
+                _ => null,
+            };
+        }
 
         private static string Shorten(string? text, int max = 100)
         {

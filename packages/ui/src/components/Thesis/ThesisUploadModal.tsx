@@ -22,6 +22,12 @@ export interface ThesisUploadInput {
     authors: string[];
     /** 4-digit publication year. */
     publicationYear: string;
+    /**
+     * Author-name withholding: the names stay in the catalog and the PDF but
+     * never reach MonteAI, its embeddings or its vector index. Set here when
+     * the authors' consent covers discovery-only use.
+     */
+    authorsWithheld: boolean;
 }
 
 interface ThesisUploadModalProps {
@@ -58,6 +64,7 @@ function ThesisUploadForm({
     // Dynamic author rows — one name per row, starts with a single empty row.
     const [authors, setAuthors] = useState<string[]>([""]);
     const [publicationYear, setPublicationYear] = useState("");
+    const [authorsWithheld, setAuthorsWithheld] = useState(false);
     const [abstract, setAbstract] = useState("");
     const [file, setFile] = useState<File | null>(null);
     const [fileError, setFileError] = useState<string | null>(null);
@@ -101,6 +108,7 @@ function ThesisUploadForm({
             authors: cleanedAuthors,
             publicationYear: trimmedYear,
             abstract: abstract.trim(),
+            authorsWithheld,
             file,
         });
     };
@@ -209,6 +217,29 @@ function ThesisUploadForm({
                             <Plus className="h-4 w-4" />
                             Add author
                         </button>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5 rounded-lg border border-outline-variant bg-surface-container-low p-3">
+                        <label className="flex cursor-pointer items-start gap-2.5">
+                            <input
+                                type="checkbox"
+                                checked={authorsWithheld}
+                                onChange={(event) => setAuthorsWithheld(event.target.checked)}
+                                disabled={submitting}
+                                className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+                            />
+                            <span className="min-w-0">
+                                <span className="block text-sm font-medium text-on-surface">
+                                    Withhold author names from MonteAI
+                                </span>
+                                <span className="mt-0.5 block text-xs text-on-surface-variant">
+                                    The names stay visible in the catalog and the PDF, but never
+                                    reach the AI assistant, its search index or generated
+                                    citations. Use when the authors' consent does not cover
+                                    AI indexing.
+                                </span>
+                            </span>
+                        </label>
                     </div>
 
                     <div className="flex flex-col gap-1.5">

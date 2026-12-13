@@ -9,10 +9,12 @@
 //   • PATCH /thesis/update/status → Admin,ProgramHead, but Approved/Indexed
 //     are Admin-only (enforced inside ThesisController).
 import { useState } from "react";
+import { toast } from "sonner";
 import type { ThesisService } from "@monteai/api";
 import {
   useDeleteThesis,
   useIngestThesis,
+  useSetAuthorsWithheld,
   useSubmitThesis,
   useUpdateThesis,
   useUpdateThesisStatus,
@@ -27,10 +29,12 @@ import { programFromInstitute } from "@monteai/types";
 import { getApiErrorMessage } from "@monteai/utils";
 import { ThesisCatalogPage } from "./ThesisCatalogPage";
 import type { ThesisCatalogPreset } from "../components/Thesis/catalogFilters";
+import { loadingToast } from "../components/Toaster";
 import {
   ThesisDeleteDialog,
   ThesisEditModal,
   ThesisUploadModal,
+  type CatalogNotice,
 } from "../components/Thesis";
 
 /** Reads `status` from either the bare DTO or the server's `{ result }` envelope. */
@@ -61,6 +65,7 @@ export function ThesesManagementPage({
   const { mutate: submitThesis, isPending: isUploading } = useSubmitThesis(thesisService);
   const { mutate: updateThesis, isPending: isUpdating } = useUpdateThesis(thesisService);
   const { mutate: deleteThesis, isPending: isDeleting } = useDeleteThesis(thesisService);
+  const { mutate: setAuthorsWithheld } = useSetAuthorsWithheld(thesisService);
 
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -72,9 +77,27 @@ export function ThesesManagementPage({
   const [editError, setEditError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ThesisResponseDto | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ variant: "success" | "error"; message: string } | null>(
-    null,
-  );
+  const [notice, setNotice] = useState<CatalogNotice | null>(null);
+
+  // Catalogue operations that hit the server (approve / reindex / status /
+  // author visibility) can take a few seconds — approve and reindex run a real
+  // ingest (embed + Pinecone upsert). Without a pending state the admin sees a
+  // frozen table and only learns the outcome from the green banner afterwards,
+  // which sits above the list and may be scrolled out of view. So every such
+  // action raises a persistent amber toast (top-right, always visible) AND
+  // marks its row, which also blocks a duplicate click on the same request.
+  const [pendingThesisId, setPendingThesisId] = useState<string | null>(null);
+
+  const beginPending = (thesisId: string, message: string) => {
+    setNotice(null);
+    setPendingThesisId(thesisId);
+    return loadingToast(message);
+  };
+
+  const endPending = (toastId: string | number) => {
+    toast.dismiss(toastId);
+    setPendingThesisId(null);
+  };
 
   const isAdmin = profile?.role === "Admin";
   const isProgramHead = profile?.role === "ProgramHead";
@@ -84,7 +107,7 @@ export function ThesesManagementPage({
   // entirely; the server enforces the same split. Students/Faculty/Panelists
   // get an empty action list (read-only catalog).
   const allowedActions: ThesisActionType[] = isAdmin
-    ? ["approve", "reject", "revision", "edit", "delete", "reindex"]
+    ? ["approve", "reject", "revision", "edit", "delete", "reindex", "authorsVisibility"]
     : isProgramHead
       ? ["reject", "revision"]
       : [];
@@ -92,11 +115,17 @@ export function ThesesManagementPage({
   // Admin-only approve/reindex share POST /thesis/ingest, where the server
   // resolves the metadata and upserts the single metadata vector.
   const runIngest = (thesisId: string, action: "approve" | "reindex") => {
-    setNotice(null);
+    const toastId = beginPending(
+      thesisId,
+      action === "reindex"
+        ? "Reindexing — refreshing MonteAI's metadata index…"
+        : "Approving — indexing this thesis for MonteAI…",
+    );
     ingest(
       { thesisId },
       {
         onSuccess: (data) => {
+          endPending(toastId);
           if (ingestStatus(data) === "Failed") {
             setNotice({
               variant: "error",
@@ -113,6 +142,7 @@ export function ThesesManagementPage({
           });
         },
         onError: (err) => {
+          endPending(toastId);
           setNotice({
             variant: "error",
             message: getApiErrorMessage(
@@ -127,11 +157,15 @@ export function ThesesManagementPage({
   };
 
   const runStatusChange = (thesisId: string, action: "reject" | "revision") => {
-    setNotice(null);
+    const toastId = beginPending(
+      thesisId,
+      action === "reject" ? "Rejecting this thesis…" : "Requesting a revision…",
+    );
     updateStatus(
       { thesisId, status: action === "reject" ? "Rejected" : "Revision" },
       {
         onSuccess: (ok) => {
+          endPending(toastId);
           if (ok === false) {
             setNotice({
               variant: "error",
@@ -148,6 +182,7 @@ export function ThesesManagementPage({
           });
         },
         onError: (err) => {
+          endPending(toastId);
           setNotice({
             variant: "error",
             message: getApiErrorMessage(
@@ -162,12 +197,72 @@ export function ThesesManagementPage({
   };
 
   const handleThesisAction = async (thesisId: string, action: ThesisActionType) => {
+    // One catalogue operation at a time: the pending row's menu is replaced by a
+    // spinner, but the grid view / a second row could still be clicked while a
+    // request is in flight.
+    if (pendingThesisId) return;
+
     if (action === "approve" || action === "reindex") {
       runIngest(thesisId, action);
       return;
     }
     if (action === "reject" || action === "revision") {
       runStatusChange(thesisId, action);
+      return;
+    }
+
+    // Author-visibility toggle: read the current value first (the catalog rows
+    // are summaries and the menu label is derived from it) then flip it. The
+    // server rewrites the metadata vector on the same request.
+    if (action === "authorsVisibility") {
+      const toastId = beginPending(
+        thesisId,
+        "Updating author visibility — rewriting the metadata vector…",
+      );
+      try {
+        const thesis = await thesisService.getThesis(thesisId);
+        if (!thesis) throw new Error("not-found");
+        const next = !thesis.authorsWithheld;
+
+        setAuthorsWithheld(
+          { thesisId, authorsWithheld: next },
+          {
+            onSuccess: (ok) => {
+              endPending(toastId);
+              if (!ok) {
+                setNotice({
+                  variant: "error",
+                  message: "The author-visibility setting could not be changed. Please try again.",
+                });
+                return;
+              }
+              setNotice({
+                variant: "success",
+                message: next
+                  ? "Author names are now withheld — MonteAI, its embeddings and its search index no longer contain them. The catalog and the PDF still show them."
+                  : "Author names are now available to MonteAI again — the search index was refreshed.",
+              });
+            },
+            onError: (err) => {
+              endPending(toastId);
+              setNotice({
+                variant: "error",
+                message: getApiErrorMessage(
+                  err,
+                  "Failed to change author visibility. Please try again.",
+                  "You are not allowed to change author visibility.",
+                ),
+              });
+            },
+          },
+        );
+      } catch {
+        endPending(toastId);
+        setNotice({
+          variant: "error",
+          message: "Could not load the thesis details. Please try again.",
+        });
+      }
       return;
     }
 
@@ -214,6 +309,7 @@ export function ThesesManagementPage({
         onThesisAction={handleThesisAction}
         notice={notice}
         onDismissNotice={() => setNotice(null)}
+        pendingThesisId={pendingThesisId}
       />
 
       <ThesisUploadModal
@@ -227,7 +323,7 @@ export function ThesesManagementPage({
         submitting={isUploading}
         error={uploadError}
         success={uploadSuccess}
-        onSubmit={({ title, abstract, file, authors, publicationYear }) => {
+        onSubmit={({ title, abstract, file, authors, publicationYear, authorsWithheld }) => {
           if (!profile) return;
           setUploadError(null);
           setUploadSuccess(null);
@@ -240,6 +336,7 @@ export function ThesesManagementPage({
                 uploadedById: profile.id,
                 authors,
                 publicationYear,
+                authorsWithheld,
               },
               file,
             },

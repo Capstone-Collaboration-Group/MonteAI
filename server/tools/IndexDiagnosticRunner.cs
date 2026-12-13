@@ -364,9 +364,14 @@ namespace server.Tools
                 var title = fields.TryGetValue("title", out var t) ? t : null;
                 var year = fields.TryGetValue("publication_year", out var y) ? y : null;
                 var kind = fields.TryGetValue("kind", out var k) ? k : "(missing)";
-                // metadata["abstract"] is the FULL vector body (title/author/
-                // year header + "Abstract: ..."), so a placeholder abstract
-                // hides inside it — check the body, not an exact match.
+                // metadata["abstract"] is the abstract BODY only for vectors
+                // written by the metadata-only pipeline; vectors from before
+                // that refactor still carry the whole "Title:/Authors:/
+                // Publication year:/Abstract:" block (author names included).
+                var body = abstractText?.TrimStart('"');
+                var hasLegacyHeader = body is not null &&
+                    body.StartsWith("Title:", StringComparison.Ordinal);
+                // A placeholder abstract hides inside the body — check the body.
                 var isPlaceholder = abstractText is not null &&
                     abstractText.Contains("(abstract not yet available)", StringComparison.Ordinal);
                 var absInfo = abstractText is null
@@ -374,10 +379,19 @@ namespace server.Tools
                     : isPlaceholder
                         ? "abstract=PLACEHOLDER  ← '(abstract not yet available)' inside the body"
                         : $"abstract={abstractText.Length} chars";
+                var authorsInfo = hasLegacyHeader
+                    ? "authors=LEGACY HEADER  ← reingest to strip names"
+                    : fields.TryGetValue("authors_withheld", out var withheldValue) &&
+                      withheldValue.Contains("true", StringComparison.OrdinalIgnoreCase)
+                        ? "authors=WITHHELD"
+                        : fields.TryGetValue("authors", out var authorsValue) &&
+                          !string.IsNullOrWhiteSpace(authorsValue)
+                            ? $"authors={Truncate(authorsValue, 50)}"
+                            : "authors=MISSING";
                 var preview = abstractText is null ? "" : Truncate(abstractText.Replace("\n", " ⏎ "), 110);
 
                 Console.WriteLine($"  {id}");
-                Console.WriteLine($"    {absInfo} | kind={kind} | year={(year ?? "-")} | title={(title is null ? "(missing)" : Truncate(title, 60))}");
+                Console.WriteLine($"    {absInfo} | {authorsInfo} | kind={kind} | year={(year ?? "-")} | title={(title is null ? "(missing)" : Truncate(title, 60))}");
                 Console.WriteLine($"    preview: {preview}");
                 if (abstractText is { Length: > 400 })
                 {
@@ -389,6 +403,15 @@ namespace server.Tools
             var missingAbstract = results.Count(r => !r.Fields.ContainsKey("abstract") || string.IsNullOrWhiteSpace(r.Fields["abstract"]));
             if (missingAbstract > 0)
                 Console.WriteLine($"  ⚠ {missingAbstract}/{results.Count} vectors have no usable abstract field.");
+
+            var legacyHeaders = results.Count(r =>
+                r.Fields.TryGetValue("abstract", out var body) &&
+                body.TrimStart('"').StartsWith("Title:", StringComparison.Ordinal));
+            if (legacyHeaders > 0)
+                Console.WriteLine(
+                    $"  ⚠ {legacyHeaders}/{results.Count} vectors still carry the legacy " +
+                    "\"Title:/Authors:/Publication year:\" header — run --reingest-all to replace them " +
+                    "with the abstract-only body (author names may otherwise reach the agents).");
             return results;
         }
 
