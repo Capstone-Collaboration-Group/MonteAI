@@ -250,6 +250,8 @@ namespace server.Services.AI.Agent
             sb.Append("  Submitted: ").Append(thesis.SubmittedAt?.ToString("yyyy-MM-dd") ?? "n.d.").Append('\n');
             if (!string.IsNullOrWhiteSpace(source.Authors))
                 sb.Append("  Author(s): ").Append(source.Authors).Append('\n');
+            else if (source.AuthorsWithheld)
+                sb.Append("  Author(s): withheld at the author's request — do not guess or name them\n");
             if (!string.IsNullOrWhiteSpace(source.PublicationYear))
                 sb.Append("  Year: ").Append(source.PublicationYear).Append('\n');
             sb.Append("  Abstract: ").Append(source.Snippet ?? "(not available)");
@@ -275,6 +277,7 @@ namespace server.Services.AI.Agent
                 Title = thesis.Title,
                 Authors = metadata.Authors,
                 PublicationYear = metadata.PublicationYear,
+                AuthorsWithheld = metadata.AuthorsWithheld,
                 Snippet = Truncate(abstractText, SnippetLength),
                 FullExcerpt = Truncate(abstractText, FullExcerptLength),
                 Url = thesis.FilePath,
@@ -333,6 +336,7 @@ namespace server.Services.AI.Agent
             Title = chunk.Title,
             Authors = chunk.Authors,
             PublicationYear = chunk.PublicationYear,
+            AuthorsWithheld = chunk.AuthorsWithheld,
             Snippet = Truncate(chunk.Text, SnippetLength),
             FullExcerpt = Truncate(chunk.Text, FullExcerptLength),
             Score = double.TryParse(chunk.RelevanceScore, out var score) ? score : null,
@@ -354,7 +358,10 @@ namespace server.Services.AI.Agent
                 var s = sources[i];
                 sb.Append("\n- [Source ").Append(i + 1).Append("] ")
                   .Append(s.Title ?? "Untitled")
-                  .Append(" | Author(s): ").Append(string.IsNullOrWhiteSpace(s.Authors) ? "Unknown" : s.Authors)
+                  .Append(" | Author(s): ").Append(
+                        s.AuthorsWithheld
+                            ? "withheld at the author's request"
+                            : string.IsNullOrWhiteSpace(s.Authors) ? "Unknown" : s.Authors)
                   .Append(" | Year: ").Append(string.IsNullOrWhiteSpace(s.PublicationYear) ? "n.d." : s.PublicationYear)
                   .Append(" | ThesisId: ").Append(s.ThesisId ?? "n/a");
                 if (s.Snippet is not null)

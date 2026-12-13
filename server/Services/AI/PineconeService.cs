@@ -138,15 +138,25 @@ namespace server.Services.AI
                 .Select(match =>
                 {
                     var metadata = match.Metadata;
+
+                    // Author-name withholding (D1): the vector is written with
+                    // authors_withheld=true and no "authors" key. Legacy vectors
+                    // predating the flag are still caught by the resolver's
+                    // read-side back-fill, which is why the flag lives in the
+                    // metadata too — it lets this method drop the name without
+                    // an extra SQL read.
+                    var authorsWithheld = GetBool(metadata, "authors_withheld");
+
                     return new Chunk(
-                        Text: GetString(metadata, "abstract") ?? string.Empty,
+                        Text: StripLegacyMetadataHeader(GetString(metadata, "abstract")),
                         Title: GetString(metadata, "title"),
                         Url: GetString(metadata, "url"),
-                        Authors: GetString(metadata, "authors"),
+                        Authors: authorsWithheld ? null : GetString(metadata, "authors"),
                         PublicationYear: GetString(metadata, "publication_year"),
                         Journal: GetString(metadata, "journal"),
                         RelevanceScore: match.Score.ToString("0.###"),
-                        ThesisId: GetString(metadata, "thesis_id"));
+                        ThesisId: GetString(metadata, "thesis_id"),
+                        AuthorsWithheld: authorsWithheld);
                 })
                 .Where(c => !string.IsNullOrWhiteSpace(c.Text))
                 .ToList();
@@ -250,6 +260,53 @@ namespace server.Services.AI
             return value.IsT0 ? value.AsT0 : value.ToString();
         }
 
+        /// <summary>
+        /// Boolean metadata, tolerant of how the SDK serializes it (the bare
+        /// JSON scalar "true"/"false" today). Absent = false, which is the
+        /// safe default: it means "no withholding flag stored", and the
+        /// read-side resolver still enforces the policy from SQL.
+        /// </summary>
+        private static bool GetBool(Metadata? metadata, string key)
+        {
+            if (metadata is null || !metadata.TryGetValue(key, out var value) || value is null)
+                return false;
+
+            var raw = value.IsT0 ? value.AsT0 : value.ToString();
+            return string.Equals(raw, "true", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Legacy-vector safety net. Vectors written before metadata-only
+        /// ingestion stored the entire "Title:/Authors:/Publication year:/
+        /// Abstract:" block in the "abstract" field, so a withheld author's
+        /// name would survive inside the excerpt sent to the agents until the
+        /// thesis is re-ingested. Recover just the abstract body. Text without
+        /// that header is returned untouched.
+        /// </summary>
+        private static string StripLegacyMetadataHeader(string? text)
+        {
+            if (string.IsNullOrEmpty(text)) return string.Empty;
+
+            const string titleLabel = "Title:";
+            if (!text.StartsWith(titleLabel, StringComparison.Ordinal)) return text;
+
+            const string abstractLabel = "Abstract:";
+            var marker = text.LastIndexOf(abstractLabel, StringComparison.Ordinal);
+            if (marker >= 0)
+                return text[(marker + abstractLabel.Length)..].Trim();
+
+            // Malformed legacy block with no Abstract marker: keep only the
+            // lines that are not one of the known metadata labels.
+            var kept = text
+                .Split('\n')
+                .Where(line =>
+                    !line.StartsWith(titleLabel, StringComparison.Ordinal) &&
+                    !line.StartsWith("Authors:", StringComparison.Ordinal) &&
+                    !line.StartsWith("Publication year:", StringComparison.Ordinal))
+                .Select(line => line.TrimEnd('\r'));
+            return string.Join("\n", kept).Trim();
+        }
+
         // ────────────────────────── INGESTION ──────────────────────────
 
         /// <inheritdoc />
@@ -286,7 +343,12 @@ namespace server.Services.AI
 
                 if (!string.IsNullOrEmpty(metadataChunk.Title)) metadata["title"] = metadataChunk.Title;
                 if (!string.IsNullOrEmpty(metadataChunk.Url)) metadata["url"] = metadataChunk.Url;
+                // Withheld authors have chunk.Authors == null by construction,
+                // so the key is simply never written. The explicit flag lets
+                // retrieval tell "withheld" apart from "unknown" (and lets
+                // --diagnose-index audit the vector) without a SQL read.
                 if (!string.IsNullOrEmpty(metadataChunk.Authors)) metadata["authors"] = metadataChunk.Authors;
+                if (metadataChunk.AuthorsWithheld) metadata["authors_withheld"] = true;
                 if (!string.IsNullOrEmpty(metadataChunk.PublicationYear)) metadata["publication_year"] = metadataChunk.PublicationYear;
                 if (!string.IsNullOrEmpty(metadataChunk.Journal)) metadata["journal"] = metadataChunk.Journal;
 
@@ -324,7 +386,9 @@ namespace server.Services.AI
         /// abstract text, so embedding the text alone made "studies authored
         /// by X" unmatchable. The header fixes ingestions; the stored
         /// "abstract" metadata key keeps the raw excerpt so citations and
-        /// prompt excerpts are unaffected.
+        /// prompt excerpts are unaffected. A withheld thesis arrives with
+        /// chunk.Authors == null, so the "Authors:" line is omitted entirely
+        /// and the name never reaches Azure OpenAI.
         /// </summary>
         private static string BuildMetadataEmbeddingText(Chunk chunk)
         {
