@@ -875,6 +875,9 @@ namespace server.Migrations
                     b.Property<DateTime?>("ApprovedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<bool>("AuthorsWithheld")
+                        .HasColumnType("bit");
+
                     b.Property<string>("FilePath")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");

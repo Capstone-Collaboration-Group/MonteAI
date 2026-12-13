@@ -49,11 +49,13 @@ function SubmissionWizard({
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
   const revisionAbstractId = useId();
+  const withholdAuthorsId = useId();
 
   const [step, setStep] = useState<Step>(isRevision ? "upload" : "metadata");
   const [metadata, setMetadata] = useState<ThesisMetadata | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [revisionAbstract, setRevisionAbstract] = useState("");
+  const [authorsWithheld, setAuthorsWithheld] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submissionError, setSubmissionError] = useState("");
 
@@ -114,6 +116,9 @@ function SubmissionWizard({
           abstract: metadata.abstract,
           filePath: "",
           uploadedById: profile.id,
+          // Student consent choice — the server stores it per thesis; the
+          // research office can still change it later.
+          authorsWithheld,
         }, file);
       } else {
         return;
@@ -207,6 +212,32 @@ function SubmissionWizard({
                       <Textarea id={revisionAbstractId} rows={4} value={revisionAbstract} disabled={isSubmitting}
                         onChange={(event) => setRevisionAbstract(event.target.value)} helperText="Leave blank to keep the current abstract." />
                     </div>
+                  )}
+                  {!isRevision && (
+                    <label
+                      htmlFor={withholdAuthorsId}
+                      className="flex cursor-pointer items-start gap-3 rounded-2xl border border-outline-variant bg-surface-container-low p-4"
+                    >
+                      <input
+                        id={withholdAuthorsId}
+                        type="checkbox"
+                        checked={authorsWithheld}
+                        disabled={isSubmitting}
+                        onChange={(event) => setAuthorsWithheld(event.target.checked)}
+                        className="mt-0.5 size-4 shrink-0 accent-primary"
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-sm font-semibold text-on-surface">
+                          Keep our names out of MonteAI's AI features
+                        </span>
+                        <span className="mt-1 block text-sm leading-relaxed text-on-surface-variant">
+                          Your names still appear in the library catalog and on the
+                          thesis PDF. They are simply not stored in, or sent to, the
+                          AI assistant and its search index. Choose this only if your
+                          group agreed to it — the research office can change it later.
+                        </span>
+                      </span>
+                    </label>
                   )}
                   <ConfirmGroupInformation metadata={metadata ?? undefined} file={file} mode={mode}
                     isSubmitting={isSubmitting} onBack={() => goToStep("upload")} onSubmit={() => void handleSubmit()} />

@@ -43,6 +43,12 @@ interface ThesisCatalogProps {
   notice?: CatalogNotice | null;
   onDismissNotice?: () => void;
   /**
+   * Thesis whose approve / reindex / status / visibility request is in flight.
+   * The owning page also raises an amber toast; this drives the ROW state so
+   * the admin can see which thesis is working and cannot fire it twice.
+   */
+  pendingThesisId?: string | null;
+  /**
    * Institute filter (null = All Institutes). Controlled by the owning page,
    * which seeds it from the account's own institute. Omit to hide the control.
    */
@@ -87,6 +93,7 @@ export function ThesisCatalog({
   onUploadThesis,
   notice = null,
   onDismissNotice,
+  pendingThesisId = null,
   program = null,
   onProgramChange,
   statusFilter = "None",
@@ -233,6 +240,7 @@ export function ThesisCatalog({
             onAction={onThesisAction}
             allowedActions={allowedActions}
             showSubmitter={showSubmitter}
+            pendingThesisId={pendingThesisId}
           />
         )}
 

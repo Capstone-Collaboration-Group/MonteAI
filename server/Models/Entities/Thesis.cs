@@ -33,6 +33,17 @@ namespace server.Models.Entities
 
         public string? PineconeStatus { get; set; } = "None";
 
+        /// <summary>
+        /// Author-name withholding (per thesis, set by the student at submit
+        /// time or by an Admin at approval/archival upload). When true the
+        /// author names never reach an AI/vector surface: they are excluded
+        /// from the embedding input, from the Pinecone metadata, from the
+        /// planner/synthesizer prompts and from the deterministic templates.
+        /// The catalog, the PDF and the admin panel still show them.
+        /// Enforced in one place — ThesisMetadataResolver.
+        /// </summary>
+        public bool AuthorsWithheld { get; set; }
+
         public Guid? GroupId { get; set; }
         public ResearchGroup? ResearchGroup { get; set; }
 

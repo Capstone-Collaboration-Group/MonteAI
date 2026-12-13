@@ -156,6 +156,14 @@ export default function SubmitThesis() {
                   <dt className="text-xs text-on-surface-variant">Submitted</dt>
                   <dd className="mt-1 font-medium text-on-surface">{formatDate(thesis.submittedAt) || "—"}</dd>
                 </div>
+                {thesis.authorsWithheld && (
+                  <div className="sm:col-span-2">
+                    <dt className="text-xs text-on-surface-variant">AI search &amp; assistant</dt>
+                    <dd className="mt-1 font-medium text-on-surface">
+                      Author names withheld — MonteAI refers to this work by its title only. Your names remain in the catalog and on the PDF.
+                    </dd>
+                  </div>
+                )}
               </dl>
 
               <div>

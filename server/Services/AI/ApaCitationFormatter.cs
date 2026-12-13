@@ -44,7 +44,14 @@ namespace server.Services.AI
 
             var year = ExtractYear(source.PublicationYear);
             var title = string.IsNullOrWhiteSpace(source.Title) ? FallbackTitle : source.Title.Trim();
-            var authors = FormatAuthorList(SplitAuthors(source.Authors));
+            // Author-name withholding: a withheld thesis arrives with Authors
+            // == null (and AuthorsWithheld = true), which already produces the
+            // correct APA 7 no-author form (title in the author position). The
+            // explicit guard means a stale/hand-built DTO can never re-publish
+            // a name the authors asked us not to use.
+            var authors = source.AuthorsWithheld
+                ? null
+                : FormatAuthorList(SplitAuthors(source.Authors));
 
             return authors is null
                 ? $"{title} ({year}). {WorkType}. {Institution}."

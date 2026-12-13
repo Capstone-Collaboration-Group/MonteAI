@@ -72,6 +72,8 @@ interface ThesisCatalogPageProps {
   /** Optional banner above the catalog (edit/delete results, load failures). */
   notice?: CatalogNotice | null;
   onDismissNotice?: () => void;
+  /** Thesis with a catalogue operation in flight (row spinner + disabled menu). */
+  pendingThesisId?: string | null;
   /**
    * Institute filter seed — the account's own institute mapped to a program
    * code via programFromInstitute (Admins → null = All Institutes). Apps gate
@@ -94,6 +96,7 @@ export function ThesisCatalogPage({
   onUploadThesis,
   notice = null,
   onDismissNotice,
+  pendingThesisId = null,
   initialProgram = null,
   preset,
   showSubmitter = false,
@@ -161,6 +164,7 @@ export function ThesisCatalogPage({
       onUploadThesis={onUploadThesis}
       notice={notice}
       onDismissNotice={onDismissNotice}
+      pendingThesisId={pendingThesisId}
       program={program}
       onProgramChange={setProgram}
       statusFilter={statusFilter}

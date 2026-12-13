@@ -159,6 +159,22 @@ export function useDeleteThesis(thesisService: ThesisService) {
 }
 
 
+// Admin-only author-visibility toggle. The server rewrites the metadata
+// vector on the same request, so the catalog list/detail invalidation is the
+// whole client side of it.
+export function useSetAuthorsWithheld(thesisService: ThesisService) {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: ({ thesisId, authorsWithheld }: { thesisId: string; authorsWithheld: boolean }) =>
+            thesisService.setAuthorsWithheld(thesisId, authorsWithheld),
+        onSuccess: (_data, variables) => {
+            queryClient.invalidateQueries({ queryKey: thesesKeys.all });
+            queryClient.invalidateQueries({ queryKey: thesesKeys.detail(variables.thesisId) });
+        },
+    });
+}
+
+
 export function useIngestThesis(thesisService: ThesisService) { 
     const queryClient = useQueryClient();
     return useMutation({ 

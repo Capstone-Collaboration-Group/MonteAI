@@ -476,6 +476,21 @@ namespace server.Services.Theses
 
             try
             {
+                // D2: an Admin can decide at approval time, and the desktop
+                // sends the decision in the same request as the approve. Apply
+                // it BEFORE resolving so the resolver (which reads the stored
+                // flag) and the vector see one consistent value. Null = keep
+                // whatever the student asked for at submit time.
+                if (dto.AuthorsWithheld is { } requested &&
+                    requested != thesis.AuthorsWithheld)
+                {
+                    if (await _thesisRepo.SetAuthorsWithheldAsync(dto.ThesisId, requested))
+                        thesis.AuthorsWithheld = requested;
+                    else
+                        _logger.LogWarning(
+                            "Could not apply authors-visibility change for thesis {ThesisId}", dto.ThesisId);
+                }
+
                 var resolved = await _metadataResolver.ResolveAsync(dto.ThesisId);
                 var abstractText = await _abstractService.GetLatestAsync(dto.ThesisId);
 
@@ -490,8 +505,11 @@ namespace server.Services.Theses
                     abstractText = thesis.Abstract;
                 }
 
+                // Withholding wins over the resolver's own guarantee: never
+                // let a name reach the embedding input or the vector metadata.
                 var metaChunk = BuildMetadataChunk(
-                    thesis, thesis.Title, resolved.Authors, resolved.PublicationYear, abstractText);
+                    thesis, thesis.Title, resolved.Authors, resolved.PublicationYear, abstractText,
+                    authorsWithheld: resolved.AuthorsWithheld || thesis.AuthorsWithheld);
 
                 // Idempotent re-ingestion: remove any vectors from a previous
                 // ingestion of this thesis before writing the new one.
@@ -541,33 +559,34 @@ namespace server.Services.Theses
         }
 
         /// <summary>
-        /// Metadata vector body: the title/author/year block plus the abstract
-        /// when available. Upserting the same thesis_{id}_meta id REPLACES the
-        /// previous vector — this is how re-ingestion and catalog edits
-        /// refresh citation metadata.
+        /// Metadata vector body — the ABSTRACT ONLY. The Title/Authors/Year
+        /// header is composed separately by PineconeService's embedding input,
+        /// so the stored "abstract" metadata (which becomes the citation
+        /// excerpt in every planner/synthesizer prompt) never carries author
+        /// names. A withheld thesis passes authors = null and the flag.
         /// </summary>
         private static Chunk BuildMetadataChunk(
             ThesisEntity thesis,
             string? title,
             string? authors,
             string? publicationYear,
-            string? abstractText)
+            string? abstractText,
+            bool authorsWithheld = false)
         {
-            var sb = new StringBuilder();
-            if (!string.IsNullOrWhiteSpace(title)) sb.Append("Title: ").AppendLine(title);
-            if (!string.IsNullOrWhiteSpace(authors)) sb.Append("Authors: ").AppendLine(authors);
-            if (!string.IsNullOrWhiteSpace(publicationYear)) sb.Append("Publication year: ").AppendLine(publicationYear);
-            sb.Append("Abstract: ").Append(string.IsNullOrWhiteSpace(abstractText) ? "(abstract not yet available)" : abstractText);
+            var text = string.IsNullOrWhiteSpace(abstractText)
+                ? "(abstract not yet available)"
+                : abstractText;
 
             return new Chunk(
-                Text: sb.ToString(),
+                Text: text,
                 Title: title ?? thesis.Title,
                 Url: thesis.FilePath,
-                Authors: authors,
+                Authors: authorsWithheld ? null : authors,
                 PublicationYear: publicationYear,
                 Journal: null,
                 RelevanceScore: null,
-                ThesisId: thesis.Id.ToString());
+                ThesisId: thesis.Id.ToString(),
+                AuthorsWithheld: authorsWithheld);
         }
 
         public async Task<string?> GetDownloadUrlAsync(Guid thesisId)
@@ -652,12 +671,17 @@ namespace server.Services.Theses
                 var response = _mapper.Map<ThesisResponseDto>(thesis);
                 await _abstractService.ResolveAbstractsAsync(new[] { response });
 
+                // This path bypasses the metadata resolver (the response DTO
+                // already carries the catalog's authors), so the withholding
+                // policy must be applied here explicitly — otherwise an admin
+                // catalog edit would silently re-publish a withheld name.
                 var metaChunk = BuildMetadataChunk(
                     thesis,
                     response.Title,
                     response.Authors is { Count: > 0 } ? string.Join(", ", response.Authors) : null,
                     response.PublicationYear,
-                    response.Abstract);
+                    response.Abstract,
+                    authorsWithheld: thesis.AuthorsWithheld);
 
                 var upserted = await _pineconeService.UpsertMetadataChunkAsync(thesisId, metaChunk);
                 if (upserted == 0)
@@ -714,6 +738,35 @@ namespace server.Services.Theses
         private static bool IsUnpublishing(string? status) =>
             string.Equals(status, "Rejected", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(status, "Revision", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Admin author-visibility toggle (PUT /thesis/{id}/authors-visibility).
+        /// Persists the flag and, for an already-indexed thesis, rewrites the
+        /// metadata vector immediately — turning the flag on must strip the
+        /// names from Pinecone before the next chat turn, not at the next
+        /// bulk re-ingest. Turning it off re-attaches the names the same way.
+        /// </summary>
+        public async Task<bool> SetAuthorsWithheldAsync(Guid id, bool authorsWithheld)
+        {
+            var thesis = await _thesisRepo.GetThesisByIdAsync(id);
+            if (thesis is null) return false;
+
+            // No-op (but still a success) when nothing changes — avoids a
+            // pointless vector rewrite on double clicks.
+            if (thesis.AuthorsWithheld != authorsWithheld)
+            {
+                if (!await _thesisRepo.SetAuthorsWithheldAsync(id, authorsWithheld)) return false;
+                thesis.AuthorsWithheld = authorsWithheld;
+            }
+
+            await ReindexEditedThesisAsync(id);
+
+            _logger.LogInformation(
+                "Authors withheld set to {Withheld} for thesis {ThesisId}", authorsWithheld, id);
+
+            return true;
+        }
+
         public async Task<bool> DeleteAsync(Guid id)
         {
             // Side-data references (blob URLs, version ids for Firestore) must be

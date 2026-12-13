@@ -192,7 +192,13 @@ namespace server.Services.AI.Agent
 
             if (hasSources)
             {
-                sb.Append("\nWrite a concise, complete narrative answer (not a bullet list). Attribute findings to authors, e.g. \"According to Basulgan et al. (2025)…\". Cite supporting passages as [Source n] after each claim; don't refer to source numbers outside those brackets.");
+                // Author-name withholding (per thesis, Students.AuthorsWithheld):
+                // a withheld source carries "Author(s): withheld at the author's
+                // request" and must be attributed by its TITLE. Without this
+                // explicit exception the generic "attribute to authors"
+                // instruction pushes the synthesizer to guess a name (or fall
+                // back to "Unknown"), both of which breach the opt-out.
+                sb.Append("\nWrite a concise, complete narrative answer (not a bullet list). Attribute findings to authors, e.g. \"According to Basulgan et al. (2025)…\" — EXCEPT when a source's Author(s) line reads \"withheld at the author's request\": for those, never name, guess, or infer the authors and never write \"Unknown\"; attribute the work by its title instead, e.g. \"The study Predicting Student Success Using Ensemble Models (2024) shows…\". Cite supporting passages as [Source n] after each claim; don't refer to source numbers outside those brackets.");
                 sb.Append("\nSOURCES ARE NON-EMPTY — the fixed \"No relevant theses were found…\" reply is FORBIDDEN here; it is reserved for an EMPTY sources list. If no source directly answers the question, say plainly that the retrieved theses do not explicitly address the asked aspect — do NOT name, list, or summarize studies that are off-topic just to fill the answer, and attach [Source n] markers only to claims a source genuinely supports. Never invent findings beyond them.");
                 sb.Append("\nPreserve ALL requested topic constraints. Sharing an application or context does not establish the requested method: a research-assistant thesis is not evidence of prompt-injection detection unless its abstract explicitly supports that aspect. A term mention alone does not prove that a method was implemented or evaluated.");
             }

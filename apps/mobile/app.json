@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "com.monteskolar.mobile",
-      "versionCode": 12,
+      "versionCode": 14,
       "usesCleartextTraffic": true,
       "adaptiveIcon": {
         "backgroundColor": "#fcf9f8",

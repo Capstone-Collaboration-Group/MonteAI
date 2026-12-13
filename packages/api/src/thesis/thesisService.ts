@@ -103,6 +103,10 @@ export class LiveThesisService implements ThesisService {
         if (dto.publicationYear) {
             formData.append("PublicationYear", dto.publicationYear);
         }
+        // Author-name withholding (consent). Sent explicitly as "true"/"false"
+        // so a student can also WITHDRAW an earlier request on a resubmission,
+        // not just add one.
+        formData.append("AuthorsWithheld", String(dto.authorsWithheld ?? false));
 
         const { data } = await this.client.post<ThesisResponseDto>(`/thesis/submit`, formData, {
             // The client defaults to application/json, which would make axios
@@ -158,6 +162,17 @@ export class LiveThesisService implements ThesisService {
         try {
             const { data } = await this.client.delete<boolean>(`/thesis/delete/${thesisId}`);
             return data;
+        } catch (err) {
+            return handle404(err, false);
+        }
+    }
+
+    // Admin author-visibility toggle (PUT /thesis/{id}/authors-visibility).
+    // Rewrites the metadata vector server-side, so no separate reindex call.
+    async setAuthorsWithheld(thesisId: string, authorsWithheld: boolean): Promise<boolean> {
+        try {
+            await this.client.put(`/thesis/${thesisId}/authors-visibility`, { authorsWithheld });
+            return true;
         } catch (err) {
             return handle404(err, false);
         }

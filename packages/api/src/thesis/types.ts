@@ -46,6 +46,12 @@ export interface ThesisService {
     updateThesis(thesisId: string, dto: UpdateThesisDto): Promise<boolean>;
     updateThesisStatus(thesisId: string, status: string): Promise<boolean>;
     deleteThesis(thesisId: string): Promise<boolean>;
+    /**
+     * Admin author-visibility toggle (PUT /thesis/{id}/authors-visibility).
+     * Turning it on strips the names from MonteAI + Pinecone on the same
+     * request; turning it off re-attaches them. Catalog/PDF unaffected.
+     */
+    setAuthorsWithheld(thesisId: string, authorsWithheld: boolean): Promise<boolean>;
 
     // Annotations 
     getAnnotations(thesisId: string, versionId: string): Promise<AnnotationResponseDto[]>;

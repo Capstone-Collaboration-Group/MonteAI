@@ -378,7 +378,10 @@ namespace server.Services.AI
             {
                 var s = authorMatches[i];
                 sb.Append((i + 1)).Append(". **").Append(s.Title ?? "Untitled").Append("**");
-                sb.Append(" — ").Append(string.IsNullOrWhiteSpace(s.Authors) ? "Author(s) unknown" : s.Authors);
+                sb.Append(" — ").Append(
+                    s.AuthorsWithheld
+                        ? "authors withheld at their request"
+                        : string.IsNullOrWhiteSpace(s.Authors) ? "Author(s) unknown" : s.Authors);
                 if (!string.IsNullOrWhiteSpace(s.PublicationYear)) sb.Append(" (").Append(s.PublicationYear).Append(')');
                 sb.Append(" [Source ").Append(i + 1).Append("]\n");
             }
@@ -433,7 +436,10 @@ namespace server.Services.AI
         {
             var sb = new StringBuilder();
             sb.Append(source.Title ?? "Untitled thesis")
-                .Append("\nAuthors: ").Append(source.Authors ?? "Not recorded")
+                .Append("\nAuthors: ").Append(
+                    source.AuthorsWithheld
+                        ? "withheld at the author's request"
+                        : source.Authors ?? "Not recorded")
                 .Append("\nPublication year: ").Append(source.PublicationYear ?? "Not recorded")
                 .Append(" [Source 1]");
             return new DeterministicAnswer(sb.ToString(), [source]);
@@ -467,6 +473,7 @@ namespace server.Services.AI
                     Title = chunk.Title,
                     Authors = chunk.Authors,
                     PublicationYear = chunk.PublicationYear,
+                    AuthorsWithheld = chunk.AuthorsWithheld,
                     Snippet = chunk.Text.Length > 600 ? chunk.Text[..600] + "…" : chunk.Text,
                     FullExcerpt = chunk.Text.Length > 4000 ? chunk.Text[..4000] + "…" : chunk.Text,
                     Score = double.TryParse(chunk.RelevanceScore, out var score) ? score : null,

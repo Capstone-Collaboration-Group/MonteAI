@@ -74,6 +74,13 @@ namespace server.Services.Interfaces
 
         Task<bool> UpdateStatusAsync(Guid id, UpdateThesisStatusDto updateStatusDto);
 
+        /// <summary>
+        /// Admin author-visibility toggle. Persists the per-thesis flag and
+        /// refreshes the metadata vector when the thesis is already indexed,
+        /// so names leave Pinecone on the same request. False = unknown id.
+        /// </summary>
+        Task<bool> SetAuthorsWithheldAsync(Guid id, bool authorsWithheld);
+
         Task<bool> DeleteAsync(Guid id);
 
         // ThesisVersion services

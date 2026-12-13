@@ -28,13 +28,26 @@ namespace server.Services.Interfaces
         /// <summary>Resolve the citation identity without treating a submission date as publication.</summary>
         Task<ResolvedThesisMetadata> ResolveBibliographicAsync(Guid thesisId, CancellationToken cancellationToken = default);
 
-        /// <summary>Fills only the missing Authors/PublicationYear of retrieved chunks.</summary>
+        /// <summary>
+        /// Fills only the missing Authors/PublicationYear of retrieved chunks.
+        /// A chunk flagged <see cref="Chunk.AuthorsWithheld"/> is never
+        /// back-filled and has any stale authors cleared.
+        /// </summary>
         Task EnrichAsync(List<Chunk> chunks, CancellationToken cancellationToken = default);
 
-        /// <summary>Fills only the missing Authors/PublicationYear of built citations.</summary>
+        /// <summary>
+        /// Fills only the missing Authors/PublicationYear of built citations.
+        /// A source flagged <see cref="ChatSourceDto.AuthorsWithheld"/> is never
+        /// back-filled and has any stale authors cleared.
+        /// </summary>
         Task EnrichAsync(List<ChatSourceDto> sources, CancellationToken cancellationToken = default);
     }
 
-    /// <summary>Joined display values, ready for vector metadata / prompts. Null = genuinely unknown.</summary>
-    public sealed record ResolvedThesisMetadata(string? Authors, string? PublicationYear);
+    /// <summary>
+    /// Joined display values, ready for vector metadata / prompts. Null = genuinely unknown.
+    /// <paramref name="AuthorsWithheld"/> = the authors asked not to be named:
+    /// <see cref="Authors"/> is then always null, and consumers must render
+    /// "withheld" rather than "Unknown" (see Thesis.AuthorsWithheld).
+    /// </summary>
+    public sealed record ResolvedThesisMetadata(string? Authors, string? PublicationYear, bool AuthorsWithheld = false);
 }
