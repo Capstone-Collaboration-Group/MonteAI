@@ -26,6 +26,17 @@ namespace server.Models.DTOs.Thesis
         // Admin archival uploads only: 4-digit publication year, same
         // Firestore + Pinecone treatment as Authors.
         public string? PublicationYear { get; set; }
+
+        // Author-name withholding (D2): the student may request it at submit
+        // time, and an Admin may set it on an archival upload. Multipart form
+        // checkbox — absent = false = names are publishable to the AI layer.
+        public bool AuthorsWithheld { get; set; }
+    }
+
+    /// <summary>Admin toggle for an already-stored thesis (PUT /thesis/{id}/authors-visibility).</summary>
+    public class UpdateAuthorsVisibilityDto
+    {
+        public bool AuthorsWithheld { get; set; }
     }
 
     public class UpdateThesisDto
@@ -84,6 +95,13 @@ namespace server.Models.DTOs.Thesis
         // Publication year resolved from Firestore for admin archival uploads
         // (null for student submissions and legacy rows).
         public string? PublicationYear { get; set; }
+
+        /// <summary>
+        /// True = this thesis' authors are never sent to the AI/vector layer.
+        /// The catalog still lists the names (Authors above); Admin UI shows a
+        /// badge and a toggle.
+        /// </summary>
+        public bool AuthorsWithheld { get; set; }
 
         // Who submitted this: "Student" | "Faculty" | "Admin". Resolved at read
         // time from UploadedById against the role tables (no schema change) —
@@ -190,6 +208,14 @@ namespace server.Models.DTOs.Thesis
     public class IngestThesisDto
     {
         public Guid ThesisId { get; set; }
+
+        /// <summary>
+        /// Optional author-visibility override applied BEFORE metadata
+        /// resolution (D2: Admin sets it at approve). Null = keep the stored
+        /// value. The admin panel also sends it so an approval and the
+        /// consent decision land in one request.
+        /// </summary>
+        public bool? AuthorsWithheld { get; set; }
     }
 
     public class IngestThesisResponseDto

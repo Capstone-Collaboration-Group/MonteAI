@@ -564,6 +564,17 @@ namespace server.Repositories
             return true;
         }
 
+        public async Task<bool> SetAuthorsWithheldAsync(Guid id, bool authorsWithheld)
+        {
+            var existing = await _db.Theses.FindAsync(id);
+            if (existing == null) return false;
+
+            existing.AuthorsWithheld = authorsWithheld;
+            existing.UpdatedAt = DateTime.UtcNow;
+            await _db.SaveChangesAsync();
+            return true;
+        }
+
         public async Task<bool> DeleteThesisAsync(Guid id)
         {
             var existing = await _db.Theses.FindAsync(id);

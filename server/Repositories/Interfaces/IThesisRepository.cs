@@ -106,6 +106,13 @@ namespace server.Repositories.Interfaces
 
         Task<bool> UpdateStatusAsync(Guid id, Thesis updateStatusDto);
 
+        /// <summary>
+        /// Persists the per-thesis author-name withholding flag. Kept separate
+        /// from UpdateDetailsAsync so an author-consent change can never be
+        /// confused with a catalog edit (and vice versa).
+        /// </summary>
+        Task<bool> SetAuthorsWithheldAsync(Guid id, bool authorsWithheld);
+
         Task<bool> DeleteThesisAsync(Guid id);
 
 

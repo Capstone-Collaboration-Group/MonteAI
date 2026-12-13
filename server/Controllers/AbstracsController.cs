@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using server.Models.Retrieval;
+using server.Repositories.Interfaces;
 using server.Services.Interfaces;
 
 // server/Controllers/AbstracsController.cs
@@ -18,6 +19,7 @@ namespace server.Controllers
     public class AbstracsController
         (
         IPineconeService _pineconeService,
+        IThesisRepository _thesisRepository,
         ILogger<AbstracsController> _logger
         ) : ControllerBase
     {
@@ -28,6 +30,16 @@ namespace server.Controllers
         {
             if (chunk is null || string.IsNullOrWhiteSpace(chunk.Text))
                 return BadRequest("A chunk with text is required.");
+
+            // Author-name withholding is a policy the debug endpoint must not
+            // be able to bypass: the stored flag always wins over whatever the
+            // caller sent, so a hand-crafted payload cannot re-publish names.
+            var thesis = await _thesisRepository.GetThesisByIdAsync(thesisId);
+            if (thesis is null)
+                return NotFound(new { Error = $"Thesis {thesisId} does not exist in SQL." });
+
+            if (thesis.AuthorsWithheld)
+                chunk = chunk with { Authors = null, AuthorsWithheld = true };
 
             var upserted = await _pineconeService.UpsertMetadataChunkAsync(thesisId, chunk);
             if (upserted > 0)

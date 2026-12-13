@@ -30,6 +30,11 @@ namespace server.Mappings
                 // leader first, deduped by Id, then alphabetical. Empty for
                 // admin-archived/legacy theses without a group. Shared with the
                 // citation metadata resolver so vectors cite the same names.
+                // NOTE: this mapping is deliberately NOT affected by
+                // Thesis.AuthorsWithheld — the catalog and the PDF keep showing
+                // the names; only the AI/vector surfaces (resolver, Pinecone,
+                // prompts) withhold them. AuthorsWithheld itself maps by
+                // convention to ThesisResponseDto.AuthorsWithheld.
                 .ForMember(dest => dest.Authors, opt => opt.MapFrom(src =>
                     server.Services.Theses.ThesisAuthorNames.FromResearchGroup(src.ResearchGroup)))
                 // datetime2 columns come back from EF with Kind=Unspecified, so

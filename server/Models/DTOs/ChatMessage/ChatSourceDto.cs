@@ -19,7 +19,19 @@ namespace server.Models.DTOs.ChatMessage
 
         public string? Title { get; set; }
 
+        /// <summary>
+        /// Null when unknown OR withheld. <see cref="AuthorsWithheld"/> tells the
+        /// two apart so the UI/answer can say "withheld" instead of "Unknown",
+        /// which would invite the model to guess.
+        /// </summary>
         public string? Authors { get; set; }
+
+        /// <summary>
+        /// True when the authors asked not to be named to the AI: the name is
+        /// never sent in a prompt nor stored in the vector. Persisted with the
+        /// message so reloaded citations stay truthful.
+        /// </summary>
+        public bool AuthorsWithheld { get; set; }
 
         public string? PublicationYear { get; set; }
 
