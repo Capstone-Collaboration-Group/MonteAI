@@ -28,6 +28,9 @@ namespace server.Infrastructure
         /// <summary>Offers a job to the background worker. Never blocks.</summary>
         void Enqueue(EmailJob job);
 
+        /// <summary>Jobs waiting to be read by the worker (for shutdown diagnostics).</summary>
+        int Count { get; }
+
         /// <summary>Drains queued jobs until the channel completes (host shutdown).</summary>
         IAsyncEnumerable<EmailJob> DequeueAllAsync(CancellationToken cancellationToken);
     }
@@ -41,16 +44,25 @@ namespace server.Infrastructure
                 SingleWriter = false,
             });
 
+        private int _pending;
+
         public void Enqueue(EmailJob job)
         {
-            _channel.Writer.TryWrite(job);
+            if (_channel.Writer.TryWrite(job))
+                Interlocked.Increment(ref _pending);
         }
+
+        // Counted by hand: ChannelReader.Count throws NotSupportedException for
+        // the unbounded channel used here, and a diagnostics read must never be
+        // able to take the worker (and with it the host) down at shutdown.
+        public int Count => Volatile.Read(ref _pending);
 
         public async IAsyncEnumerable<EmailJob> DequeueAllAsync(
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
         {
             await foreach (var job in _channel.Reader.ReadAllAsync(cancellationToken))
             {
+                Interlocked.Decrement(ref _pending);
                 yield return job;
             }
         }

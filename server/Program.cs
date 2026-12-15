@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Microsoft.OpenApi.Models;
 using OpenAI.Embeddings;
 using Pinecone;
@@ -388,8 +389,10 @@ try
     // Outbound email (MailKit SMTP). Handlers call IEmailService.Queue(...)
     // and EmailWorker drains it, so a slow mail server never blocks a
     // response. Enabled defaults to false — see EmailOptions.
-    builder.Services.Configure<EmailOptions>(
-        builder.Configuration.GetSection(EmailOptions.SectionName));
+    builder.Services.AddOptions<EmailOptions>()
+        .Bind(builder.Configuration.GetSection(EmailOptions.SectionName))
+        .ValidateOnStart();
+    builder.Services.AddSingleton<IValidateOptions<EmailOptions>, EmailOptionsValidator>();
     builder.Services.AddSingleton<server.Infrastructure.IEmailQueue, server.Infrastructure.EmailQueue>();
     builder.Services.AddHostedService<server.Infrastructure.EmailWorker>();
 

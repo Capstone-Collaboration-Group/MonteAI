@@ -84,10 +84,14 @@ public sealed class MfaWebFactory : WebApplicationFactory<Program>
     private readonly SqliteConnection _connection = new("DataSource=:memory:");
     private readonly RSA _receiptSigningKey = RSA.Create(2048);
     private readonly IReadOnlyDictionary<string, string?>? _idVerificationSettings;
+    private readonly ITotpService? _totpService;
 
-    public MfaWebFactory(IReadOnlyDictionary<string, string?>? idVerificationSettings = null)
+    public MfaWebFactory(
+        IReadOnlyDictionary<string, string?>? idVerificationSettings = null,
+        ITotpService? totpService = null)
     {
         _idVerificationSettings = idVerificationSettings;
+        _totpService = totpService;
     }
 
     public FakeFirebaseTokenVerifier Firebase { get; } = new();
@@ -133,6 +137,12 @@ public sealed class MfaWebFactory : WebApplicationFactory<Program>
             services.RemoveAll<IEmailService>();
             services.AddSingleton<IEmailService>(Email);
 
+            if (_totpService is not null)
+            {
+                services.RemoveAll<ITotpService>();
+                services.AddSingleton(_totpService);
+            }
+
             services.RemoveAll<IFirebasePasswordService>();
             services.AddSingleton<IFirebasePasswordService>(PasswordService);
         });
@@ -148,7 +158,7 @@ public sealed class MfaWebFactory : WebApplicationFactory<Program>
     // Seeds an active Student row so role resolution + profile load succeed.
     // StudentNumber is unique in the schema, so tests that seed multiple
     // students pass distinct numbers explicitly (uid alone is not enough).
-    public void SeedStudent(string uid, string email, string studentNumber = "12345678", bool totpEnabled = false, string institute = "CCS")
+    public void SeedStudent(string uid, string email, string studentNumber = "12345678", bool totpEnabled = false, string institute = "CCS", string? totpSecretEncrypted = null)
     {
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -168,6 +178,7 @@ public sealed class MfaWebFactory : WebApplicationFactory<Program>
             Section = 'A',
             IsActive = true,
             TotpEnabled = totpEnabled,
+            TotpSecretEncrypted = totpSecretEncrypted,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow,
         });

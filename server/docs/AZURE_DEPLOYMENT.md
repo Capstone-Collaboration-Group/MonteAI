@@ -120,7 +120,7 @@ Do not upload development JSON files to substitute for these settings.
 | `Serilog__WriteTo__1__Args__path` | `/home/LogFiles/monteai-.json`; keep file logs outside the deployed package. Do not log request bodies, Authorization, captures, or receipts. |
 | `PING_SECRET` | Existing approved nonempty health-check secret; never send it in a URL. |
 | `Backup__Scheduled__Enabled` | `false` for this test. |
-| `Email__Enabled` | `false` unless SMTP has been separately configured. |
+| `Email__Enabled` | `false` unless SMTP has been separately configured. When enabling, also set `Email__SmtpHost`, `Email__SmtpPort`, `Email__UseSsl`, `Email__Username`, `Email__Password`, `Email__FromAddress`, and `Email__FromName`; `EmailOptionsValidator` rejects an incomplete block at startup. |
 
 The packaged `appsettings.json` retains non-secret agent settings. If your
 development file overrides agent names, pool settings, index name, namespaces,
