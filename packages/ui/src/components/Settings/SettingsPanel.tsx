@@ -70,7 +70,7 @@ export function SettingsPanel({ userService, mfa }: SettingsPanelProps) {
         return <NotificationSettings />;
 
       case "security":
-        return <SecuritySettings mfa={mfa} />;
+        return <SecuritySettings userService={userService} mfa={mfa} />;
 
       default:
         return <AccountSettings userService={userService} />;

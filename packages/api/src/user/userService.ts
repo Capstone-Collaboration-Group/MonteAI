@@ -1,8 +1,42 @@
-import { type AxiosInstance } from "axios";
+import { isAxiosError, type AxiosInstance } from "axios";
 import type { UserProfileDto, UpdateProfileRequest } from "@monteai/types";
 import { handle404 } from "@monteai/utils";
 
 import type { UserService } from "./types";
+
+/**
+ * Maps POST /auth/change-password failures onto the auth/* codes the settings
+ * UI already understands (same vocabulary as the mobile app's authService).
+ * Anything else keeps the server's message.
+ */
+function toChangePasswordError(err: unknown): Error {
+    if (!isAxiosError(err)) {
+        return err instanceof Error ? err : new Error("Password change failed.");
+    }
+
+    const status = err.response?.status;
+    const data = err.response?.data as
+        | { message?: string; Message?: string }
+        | undefined;
+    const message = data?.message ?? data?.Message ?? "";
+
+    let code: string | undefined;
+    if (status === 429) {
+        code = "auth/too-many-requests";
+    } else if (status === 400 && /at least 6/i.test(message)) {
+        code = "auth/weak-password";
+    } else if (status === 401 && /password/i.test(message)) {
+        code = "auth/wrong-password";
+    } else if (status === 401 || status === 404) {
+        code = "auth/no-current-user";
+    }
+
+    const error = new Error(message || "Password change failed.") as Error & {
+        code?: string;
+    };
+    if (code) error.code = code;
+    return error;
+}
 
 export class LiveUserService implements UserService {
     private readonly client: AxiosInstance;
@@ -40,6 +74,17 @@ export class LiveUserService implements UserService {
             return true;
         } catch {
             return false;
+        }
+    }
+
+    async changePassword(currentPassword: string, newPassword: string): Promise<void> {
+        try {
+            await this.client.post("/auth/change-password", {
+                currentPassword,
+                newPassword,
+            });
+        } catch (err) {
+            throw toChangePasswordError(err);
         }
     }
 }

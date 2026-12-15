@@ -5,6 +5,7 @@ using OtpNet;
 using server.Models.DTOs.Mfa;
 using server.Models.DTOs.User;
 using server.Services.Auth;
+using server.Services.Interfaces;
 using Xunit;
 
 namespace server.Tests;
@@ -246,5 +247,57 @@ public class MfaIntegrationTests
         var refreshed = await refreshRes.Content.ReadFromJsonAsync<RefreshResponseDto>();
         Assert.False(string.IsNullOrEmpty(refreshed!.AccessToken));
         Assert.NotEqual(verified.RefreshToken, refreshed.RefreshToken);
+    }
+
+    [Fact]
+    public async Task EnrollConfirm_QueuesMfaEnabledSecurityEmail()
+    {
+        using var factory = new MfaWebFactory();
+        factory.EnsureSchema();
+        factory.SeedStudent(Uid, Email, totpEnabled: false);
+        factory.Firebase.Register(IdToken, new FakeFirebaseUser(Uid, Email));
+        var client = factory.CreateJsonClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", IdToken);
+        var totp = new TotpService(new FakeDataProtectionProvider());
+
+        await EnrollAndConfirmAsync(client, totp, new byte[0]);
+
+        var (to, subject) = Assert.Single(factory.Email.Queued);
+        Assert.Equal(Email, to);
+        Assert.Contains("Multi-factor authentication enabled", subject, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Disable_QueuesMfaDisabledSecurityEmail()
+    {
+        using var factory = new MfaWebFactory(totpService: new AlwaysValidTotpService());
+        factory.EnsureSchema();
+        factory.SeedStudent(Uid, Email, totpEnabled: true, totpSecretEncrypted: "encrypted-secret");
+        factory.Firebase.Register(IdToken, new FakeFirebaseUser(Uid, Email));
+        var client = factory.CreateJsonClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", IdToken);
+
+        var res = await client.PostAsJsonAsync("/api/v1/auth/mfa/disable", new MfaCodeRequestDto { Code = "123456" });
+
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var (to, subject) = Assert.Single(factory.Email.Queued);
+        Assert.Equal(Email, to);
+        Assert.Contains("Multi-factor authentication disabled", subject, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Stands in for TOTP verification so the disable path can be asserted without a real time step.</summary>
+    private sealed class AlwaysValidTotpService : ITotpService
+    {
+        public string GenerateBase32Secret() => throw new NotSupportedException();
+        public string BuildOtpauthUri(string email, string base32Secret) => throw new NotSupportedException();
+        public string EncryptSecret(string base32Secret) => throw new NotSupportedException();
+        public string DecryptSecret(string encryptedSecret) => throw new NotSupportedException();
+
+        public TotpStepVerification VerifyTotpCode(string encryptedSecret, string code, long lastUsedStep) =>
+            new() { Success = true, UsedStep = lastUsedStep + 1 };
+
+        public RecoveryCodeSet GenerateRecoveryCodes() => throw new NotSupportedException();
+        public RecoveryCodeVerification VerifyRecoveryCode(string code, IReadOnlyList<string> storedHashes) => throw new NotSupportedException();
+        public string HashRecoveryCode(string code) => throw new NotSupportedException();
     }
 }
