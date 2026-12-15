@@ -43,8 +43,9 @@ export class LiveThesisService implements ThesisService {
             return handle404(err, null);
         }
     }
-    // Pending / For Revision submissions whose research group has no schedule
-    // yet — the drag-and-drop scheduling panel's data source. 403/404 → [].
+    // Pending submissions whose research group has no schedule yet
+    // (GET /thesis/schedulable) — the drag-and-drop scheduling panel's data
+    // source. 403/404 → [].
     async getSchedulableTheses(): Promise<SchedulableThesisDto[]> {
         try {
             const { data } = await this.client.get<SchedulableThesisDto[]>(`/thesis/schedulable`);

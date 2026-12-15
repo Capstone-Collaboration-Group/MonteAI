@@ -155,9 +155,9 @@ namespace server.Controllers
             return Ok(await _service.GetCatalogPageAsync(
                 new ThesisCatalogFilter(program, status), page, caller, cancellationToken));
         }
-        // Pending / For Revision submissions whose research group can still be
-        // scheduled — data source for the drag-and-drop panel on the schedule
-        // page. Scheduler-only: mirrors the write policy on ScheduleController.
+        // Pending submissions whose research group can still be scheduled —
+        // data source for the drag-and-drop panel on the schedule page.
+        // Scheduler-only: mirrors the write policy on ScheduleController.
         [HttpGet("schedulable")]
         [Authorize(Roles = "Admin,ProgramHead")]
         public async Task<IActionResult> GetSchedulableTheses()

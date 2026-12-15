@@ -27,9 +27,9 @@ export interface ThesisService {
     /** The caller's own group thesis (GET /thesis/my); null/404 = not submitted yet. */
     getMyThesis(): Promise<ThesisResponseDto | null>;
     /**
-     * Pending and "For Revision" submissions whose research group has no
-     * schedule yet (GET /thesis/schedulable). Admin/ProgramHead only — feeds
-     * the drag-and-drop scheduling panel.
+     * Pending submissions whose research group has no schedule yet
+     * (GET /thesis/schedulable) — "For Revision" rows are excluded.
+     * Admin/ProgramHead only — feeds the drag-and-drop scheduling panel.
      */
     getSchedulableTheses(): Promise<SchedulableThesisDto[]>;
     /** @param program Optional academic-program filter (ICS / IBE / ITE); omitted/unknown returns unfiltered. */

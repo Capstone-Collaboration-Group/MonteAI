@@ -798,8 +798,10 @@ export function ScheduleCalendar({
     };
 
     try {
-      // A group that is already booked (For Revision) needs an explicit
-      // confirmation before its defense is replaced.
+      // DORMANT today: the rail only returns unbooked Pending groups, so
+      // existingScheduleId is never set. Kept for For-Revision re-scheduling —
+      // an already-booked group needs explicit confirmation before its defense
+      // is replaced.
       if (group.existingScheduleId) {
         setReplaceTarget({ dto: { ...dto, replaceExisting: true }, group });
         return;

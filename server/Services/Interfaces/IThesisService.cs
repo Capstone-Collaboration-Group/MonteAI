@@ -51,9 +51,10 @@ namespace server.Services.Interfaces
         Task<ThesisResponseDto?> GetMyThesisAsync(string callerId, bool isFaculty = false);
 
         /// <summary>
-        /// Pending and "For Revision" submissions whose research group has no
-        /// schedule yet — the drag-and-drop scheduling panel's data source.
-        /// Admin/ProgramHead only (enforced at the controller).
+        /// Pending submissions whose research group has no schedule yet — the
+        /// drag-and-drop scheduling panel's data source. "For Revision"
+        /// submissions are excluded. Admin/ProgramHead only (enforced at the
+        /// controller).
         /// </summary>
         Task<IReadOnlyList<SchedulableThesisDto>> GetSchedulableAsync();
 

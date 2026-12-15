@@ -169,12 +169,11 @@ namespace server.Repositories
 
         public async Task<IEnumerable<Thesis>> GetSchedulableThesesAsync()
         {
-            // Pending + Revision ("For Revision" in the UI) submissions — both
-            // still need a defense. "Revision" is the stored value set by
-            // UpdateStatusAsync; "For Revision" is tolerated as a legacy/alias
-            // value. For-Revision rows stay listed even when the group already
-            // owns a schedule (see the loop below) so it can be re-booked.
-            var schedulableStatuses = new[] { "Pending", "Revision", "For Revision" };
+            // Pending submissions only. "Revision" / "For Revision" rows are
+            // deliberately excluded: they re-open a defense that was already
+            // booked, which this rail does not handle (the re-booking DTO
+            // fields stay dormant for now).
+            var schedulableStatuses = new[] { "Pending" };
             var candidates = await _db.Theses
                 .Include(t => t.ResearchGroup)
                     .ThenInclude(rg => rg!.Schedules)
@@ -245,14 +244,9 @@ namespace server.Repositories
                 if (groupId is not Guid resolvedId) continue;
                 if (!groups.TryGetValue(resolvedId, out var group)) continue;
 
-                // One schedule per group (CreateSchedule would 409). Exception:
-                // a For-Revision thesis keeps its place in the rail even when
-                // the group is already booked — the defense has to be re-held
-                // after the revisions, and a drop replaces that booking.
-                var isRevision =
-                    string.Equals(thesis.Status?.Trim(), "Revision", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(thesis.Status?.Trim(), "For Revision", StringComparison.OrdinalIgnoreCase);
-                if (group.Schedules.Count > 0 && !isRevision) continue;
+                // One schedule per group (CreateSchedule would 409) — a Pending
+                // thesis whose group is already booked drops out of the rail.
+                if (group.Schedules.Count > 0) continue;
 
                 // Attach the resolved group so the DTO mapping reads Leader /
                 // Institute / Authors / Schedules without a second round-trip.
