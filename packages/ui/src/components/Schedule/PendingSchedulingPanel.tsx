@@ -8,8 +8,10 @@
 
 import { useMemo, useState, type DragEvent } from "react";
 import {
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   GripVertical,
   Search,
   SlidersHorizontal,
@@ -96,6 +98,8 @@ function instituteAccent(institute?: string): string {
 /**
  * Badge for a schedulable row's raw lifecycle status. The API stores
  * "Revision"; users know it as "For Revision" (same mapping as StatusBadge).
+ * DORMANT branch: the rail only returns Pending rows today, so every card
+ * badges as Pending — kept in case For-Revision rows return.
  */
 function statusChip(status?: string): { label: string; className: string } {
   switch ((status ?? "").trim().toLowerCase()) {
@@ -169,6 +173,9 @@ export function PendingSchedulingPanel({
   canSavePanel,
 }: PendingSchedulingPanelProps) {
   const [collapsed, setCollapsed] = useState(false);
+  // Collapses the room/panelists/day-panel block so the submissions list
+  // below keeps the height it needs (the rail is only viewport-tall).
+  const [setupCollapsed, setSetupCollapsed] = useState(false);
   const [search, setSearch] = useState("");
 
   // Submission filters (Institute / Program / Section). The header button opens
@@ -274,7 +281,7 @@ export function PendingSchedulingPanel({
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <p className="text-sm font-semibold leading-tight text-on-surface">
-              Pending &amp; For Revision
+              Pending submissions
             </p>
             <p className="truncate text-[11px] text-on-surface-variant">
               Drag a group onto a day to schedule it
@@ -290,6 +297,29 @@ export function PendingSchedulingPanel({
           </button>
         </div>
 
+        {/* ── Setup block (room / panelists / day panel) — collapsible so the
+             submissions list below keeps enough height to be usable ── */}
+        <button
+          type="button"
+          onClick={() => setSetupCollapsed((v) => !v)}
+          aria-expanded={!setupCollapsed}
+          className="mt-3 flex w-full items-center justify-between rounded-md px-1 py-0.5 text-[11px] font-medium uppercase tracking-wide text-on-surface-variant hover:bg-surface-container-high"
+        >
+          Setup
+          {setupCollapsed ? (
+            <ChevronDown className="h-3.5 w-3.5" />
+          ) : (
+            <ChevronUp className="h-3.5 w-3.5" />
+          )}
+        </button>
+
+        {setupCollapsed ? (
+          <p className="mt-1.5 truncate text-[11px] text-on-surface-variant">
+            {room || "No room"} · {panelists.length} panelists · {panelDateLabel}
+            {dailyPanelState === "saved" ? " · panel saved" : ""}
+          </p>
+        ) : (
+          <>
         <div className="mt-3 flex items-center gap-1.5">
           <Users className="h-3.5 w-3.5 shrink-0 text-on-surface-variant" />
           <label className="text-[11px] font-medium uppercase tracking-wide text-on-surface-variant">
@@ -355,7 +385,7 @@ export function PendingSchedulingPanel({
         </div>
 
         {panelists.length > 0 && (
-          <ul className="mt-2 flex max-h-48 flex-col gap-1.5 overflow-y-auto custom-scrollbar">
+          <ul className="mt-2 flex max-h-32 flex-col gap-1.5 overflow-y-auto custom-scrollbar">
             {panelists.map((p) => (
               <PanelistRoleRow
                 key={p.id}
@@ -430,6 +460,8 @@ export function PendingSchedulingPanel({
             {panelDateLabel}.
           </p>
         )}
+          </>
+        )}
       </div>
 
       {/* ── Submission filters (Institute / Program / Section) ── */}
@@ -466,7 +498,7 @@ export function PendingSchedulingPanel({
           <p className="p-3 text-xs text-on-surface-variant">Loading submissions…</p>
         ) : groups.length === 0 ? (
           <p className="p-3 text-xs text-on-surface-variant">
-            No pending or for-revision submissions to schedule.
+            No pending submissions to schedule.
           </p>
         ) : filteredGroups.length === 0 ? (
           <div className="p-3">

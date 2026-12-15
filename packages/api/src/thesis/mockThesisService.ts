@@ -102,8 +102,8 @@ function buildTheses(): ThesisResponseDto[] {
             submitterRole: "Admin",
         },
         {
-            // "For Revision" (stored as "Revision") — the second schedulable
-            // status, so the pending rail fixture covers both badges.
+            // "For Revision" (stored as "Revision") — a catalog fixture only:
+            // the schedulable rail excludes it, mirroring the server.
             id: "t4",
             title: "Adaptive Learning Module for Senior High School Mathematics",
             status: "Revision",
@@ -307,19 +307,18 @@ export const mockThesisService: ThesisService = {
         };
     },
 
-    // Mirrors GET /thesis/schedulable: Pending + For Revision (stored
-    // "Revision") rows. Pending rows drop out once the group is booked; a
-    // For-Revision row stays so the defense can be re-scheduled, and carries
-    // the booking a drop would replace.
+    // Mirrors GET /thesis/schedulable: Pending rows only, and only while the
+    // group has no schedule — "For Revision" rows are excluded exactly like
+    // the server. The existingSchedule* mapping stays for a possible return
+    // of For-Revision re-scheduling (always undefined today).
     async getSchedulableTheses() {
         await delay(200);
         return Array.from(thesesMap.values())
             .filter((t) => {
                 const status = (t.status ?? "").trim().toLowerCase();
-                const isRevision = status === "revision" || status === "for revision";
-                if (status !== "pending" && !isRevision) return false;
+                if (status !== "pending") return false;
                 if (!t.groupId) return false;
-                if (hasSchedule(t.groupId) && !isRevision) return false;
+                if (hasSchedule(t.groupId)) return false;
                 return true;
             })
             .map((t): SchedulableThesisDto => {
