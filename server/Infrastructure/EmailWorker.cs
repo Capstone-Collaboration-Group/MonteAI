@@ -40,7 +40,14 @@ namespace server.Infrastructure
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
-            _logger.LogInformation("Email worker started (enabled: {Enabled})", _options.Enabled);
+            _logger.LogInformation(
+                "Email worker started (enabled: {Enabled}, host: {Host}, port: {Port}, transport: {Transport}, from: {From}, maxAttempts: {MaxAttempts})",
+                _options.Enabled,
+                _options.SmtpHost,
+                _options.SmtpPort,
+                DeliveryTransport,
+                _options.FromAddress,
+                Math.Max(1, _options.MaxAttempts));
 
             var inFlight = new List<Task>();
             try
@@ -60,8 +67,24 @@ namespace server.Infrastructure
             try { await Task.WhenAll(inFlight); }
             catch { /* individual failures are already handled + logged */ }
 
-            _logger.LogInformation("Email worker stopped");
+            var pending = _queue.Count;
+            if (pending > 0)
+            {
+                _logger.LogWarning(
+                    "Email worker stopped with {Pending} queued email(s) not sent (in-memory queue)",
+                    pending);
+            }
+            else
+            {
+                _logger.LogInformation("Email worker stopped");
+            }
         }
+
+        private string DeliveryTransport => _options.UseSsl
+            ? "implicit TLS"
+            : string.IsNullOrEmpty(_options.Username)
+                ? "STARTTLS when available"
+                : "STARTTLS required";
 
         private async Task SendWithRetriesAsync(EmailJob job, CancellationToken ct)
         {

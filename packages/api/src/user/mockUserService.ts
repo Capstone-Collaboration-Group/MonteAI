@@ -50,4 +50,18 @@ export const mockUserService: UserService = {
     await delay(300);
     return true;
   },
+
+  async changePassword(currentPassword: string, newPassword: string) {
+    await delay(400);
+    if (!currentPassword) {
+      const err = new Error("auth/wrong-password") as Error & { code: string };
+      err.code = "auth/wrong-password";
+      throw err;
+    }
+    if (newPassword.length < 6) {
+      const err = new Error("auth/weak-password") as Error & { code: string };
+      err.code = "auth/weak-password";
+      throw err;
+    }
+  },
 };

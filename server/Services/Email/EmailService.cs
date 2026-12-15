@@ -44,9 +44,9 @@ namespace server.Services.Email
 
         public void Queue(EmailJob job)
         {
-            if (string.IsNullOrWhiteSpace(job.To))
+            if (!EmailAddresses.TryParse(job.To, out _))
             {
-                _logger.LogWarning("Dropping email with empty recipient: {Subject}", job.Subject);
+                _logger.LogWarning("Dropping email with invalid recipient: {Subject}", job.Subject);
                 return;
             }
 
@@ -73,10 +73,14 @@ namespace server.Services.Email
 
             if (string.IsNullOrWhiteSpace(_options.SmtpHost))
                 throw new InvalidOperationException("Email:SmtpHost is not configured.");
+            if (!EmailAddresses.TryParse(_options.FromAddress, out var fromAddress))
+                throw new InvalidOperationException("Email:FromAddress is not a valid email address.");
+            if (!EmailAddresses.TryParse(job.To, out var toAddress))
+                throw new InvalidOperationException("Email recipient address is not valid.");
 
             var message = new MimeMessage();
-            message.From.Add(new MailboxAddress(_options.FromName, _options.FromAddress));
-            message.To.Add(MailboxAddress.Parse(job.To));
+            message.From.Add(new MailboxAddress(_options.FromName, fromAddress.Address));
+            message.To.Add(toAddress);
             message.Subject = job.Subject;
             message.Body = new BodyBuilder
             {
@@ -84,11 +88,15 @@ namespace server.Services.Email
                 TextBody = job.TextBody,
             }.ToMessageBody();
 
-            // 465 = implicit TLS; anything else (587/25) starts plaintext and
-            // upgrades via STARTTLS when the server advertises it.
+            // 465 = implicit TLS. With credentials, STARTTLS is REQUIRED so a
+            // server that does not advertise it can never receive the password
+            // over a plaintext channel. Anonymous relays may use opportunistic
+            // STARTTLS (port 25-style delivery).
             var socketOptions = _options.UseSsl
                 ? SecureSocketOptions.SslOnConnect
-                : SecureSocketOptions.StartTlsWhenAvailable;
+                : !string.IsNullOrEmpty(_options.Username)
+                    ? SecureSocketOptions.StartTls
+                    : SecureSocketOptions.StartTlsWhenAvailable;
 
             using var client = new SmtpClient();
             await client.ConnectAsync(_options.SmtpHost, _options.SmtpPort, socketOptions, cancellationToken);

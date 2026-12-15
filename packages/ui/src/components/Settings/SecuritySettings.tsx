@@ -1,10 +1,5 @@
 import { useEffect, useState } from "react";
-import {
-  EmailAuthProvider,
-  reauthenticateWithCredential,
-  updatePassword,
-} from "firebase/auth";
-import { useAuth } from "@monteai/hooks";
+import type { UserService } from "@monteai/api";
 import { useMfaPendingChallenge } from "@monteai/hooks";
 import type {
   MfaStatusResponse,
@@ -24,8 +19,9 @@ import { MfaRecoveryCodes } from "../mfa/MfaRecoveryCodes";
 
 /**
  * The MFA API client is app-owned (it needs the axios instance + mock flag),
- * so the app injects it. Keeping this a required prop means packages/ui never
- * imports @monteai/api and stays a pure presentation layer.
+ * so the app injects it. Only the UserService *type* is imported from
+ * @monteai/api, so packages/ui stays a presentation layer — the concrete
+ * implementation (live vs mock) is always supplied by the host app.
  */
 export interface MfaApi {
   status: () => Promise<MfaStatusResponse>;
@@ -36,12 +32,17 @@ export interface MfaApi {
 }
 
 interface SecuritySettingsProps {
+  /**
+   * Password changes go through the API, never Firebase directly — the server
+   * is what verifies the current password, writes the new one, and queues the
+   * "password changed" security email.
+   */
+  userService: UserService;
   /** Injected by the app; omit to hide the MFA section entirely. */
   mfa?: MfaApi;
 }
 
-export function SecuritySettings({ mfa }: SecuritySettingsProps) {
-  const { user } = useAuth();
+export function SecuritySettings({ userService, mfa }: SecuritySettingsProps) {
   const { establishSession } = useMfaPendingChallenge();
   const [passwords, setPasswords] = useState({
     currentPassword: "",
@@ -159,10 +160,10 @@ export function SecuritySettings({ mfa }: SecuritySettingsProps) {
       });
       return;
     }
-    if (!user?.email) {
+    if (passwords.currentPassword === passwords.newPassword) {
       showToast({
-        title: "Session expired",
-        description: "Please sign in again to change your password.",
+        title: "Password unchanged",
+        description: "Choose a password different from your current one.",
         type: "error",
       });
       return;
@@ -170,12 +171,14 @@ export function SecuritySettings({ mfa }: SecuritySettingsProps) {
 
     setSaving(true);
     try {
-      const credential = EmailAuthProvider.credential(
-        user.email,
-        passwords.currentPassword
+      // Server-managed flow: POST /auth/change-password verifies the current
+      // password, writes the new one with the Firebase Admin SDK, and queues
+      // the "password changed" security email. Calling Firebase's client SDK
+      // here would skip the API entirely — and send no notification.
+      await userService.changePassword(
+        passwords.currentPassword,
+        passwords.newPassword
       );
-      await reauthenticateWithCredential(user, credential);
-      await updatePassword(user, passwords.newPassword);
 
       setPasswords({ currentPassword: "", newPassword: "", confirmPassword: "" });
       showToast({
@@ -191,7 +194,13 @@ export function SecuritySettings({ mfa }: SecuritySettingsProps) {
           description: "Your current password is incorrect.",
           type: "error",
         });
-      } else if (code === "auth/requires-recent-login") {
+      } else if (code === "auth/too-many-requests") {
+        showToast({
+          title: "Too many attempts",
+          description: "Please wait a few minutes before trying again.",
+          type: "error",
+        });
+      } else if (code === "auth/requires-recent-login" || code === "auth/no-current-user") {
         showToast({
           title: "Session expired",
           description: "Please sign out and sign in again, then retry.",
