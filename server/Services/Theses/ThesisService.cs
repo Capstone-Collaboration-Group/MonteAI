@@ -244,8 +244,10 @@ namespace server.Services.Theses
             return theses.Select(thesis =>
             {
                 var group = thesis.ResearchGroup;
-                // Oldest booking wins when legacy data holds more than one — a
-                // drop replaces them all, and the card only shows one line.
+                // DORMANT (For-Revision re-scheduling): the repo only returns
+                // unbooked Pending rows, so this is always null today. Oldest
+                // booking wins when legacy data holds more than one — a drop
+                // replaces them all, and the card only shows one line.
                 var existingSchedule = group?.Schedules
                     .OrderBy(s => s.Date)
                     .ThenBy(s => s.StartTime)
